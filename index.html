@@ -434,6 +434,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
 .gm-pz .md{color:var(--ink-3)}.gm-pz .ok{color:var(--green)}.gm-pz .no{color:var(--amber)}
 .gm-pz .x{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:11px;padding:2px 6px}
 .gm-lnk{background:none;border:0;color:var(--ink-3);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-top:10px}
+.gm-mal{border-color:var(--red)!important;box-shadow:0 0 0 1px var(--red)}
+.gm-ck span{text-transform:none;letter-spacing:0}
 .gm-falta{font-size:12px;color:var(--amber);margin-top:8px}
 .gm-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .gm-tabs button[role=tab]{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ink-3);padding:8px 4px;margin-right:10px;font:inherit;font-size:14px;cursor:pointer}
@@ -453,7 +455,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
 .gm-total{margin-top:12px;font-size:13px;color:var(--ink-2);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .gm-total b{color:var(--ink)}
 .gm-total .mal{color:var(--amber)}
-.gm-ck{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-top:6px}
+.gm-ck{text-transform:none;letter-spacing:0;font-weight:400;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-top:6px}
 .gm-btns{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
 .gm-ok{background:var(--green-bg);border:1px solid rgba(76,175,125,.35);border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:10px}
 .gm-av{background:var(--amber-bg);border:1px solid rgba(242,181,68,.35);border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:10px}
@@ -1127,7 +1129,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
     </form>
 
     <div class="layout" id="gm-nueva" hidden>
-      <form class="panel" id="form-gm" novalidate onsubmit="event.preventDefault();gmValidar(false)">
+      <form class="panel" id="form-gm" novalidate onsubmit="event.preventDefault();gmValidar(false)" oninput="if(event.target.id!=='gm-clave'){event.target.classList.remove('gm-mal');gmInvalidar()}">
         <div class="ph"><span class="t">Nueva campaña</span><span class="s">Se arma sola en Ad Manager y le llega a Carlos para aprobar</span></div>
         <div class="step">
           <div class="step-h"><span class="step-n">1</span><span class="step-t">Edición y anunciante</span></div>
@@ -1161,7 +1163,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
         </div>
         <div class="step">
           <div class="step-h"><span class="step-n">4</span><span class="step-t">Piezas y contacto</span></div>
-          <div class="field"><label for="gm-url">URL de destino <span class="req">*</span></label><input type="text" id="gm-url" placeholder="https://"></div>
+          <div class="field"><label for="gm-url">URL de destino <span class="req">*</span></label><input type="text" id="gm-url" placeholder="https://" onblur="gmUrl()"></div>
           <div class="field" id="gm-pz-w"><label>Piezas <span class="req">*</span></label>
             <label class="gm-drop" id="gm-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');gmArchivos(event.dataTransfer.files)">
               <input type="file" id="gm-files" multiple accept="image/png,image/jpeg,image/gif" hidden onchange="gmArchivos(this.files);this.value=''">
@@ -1176,12 +1178,12 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
             <div class="field"><label for="gm-nom">Quién carga <span class="req">*</span></label><input type="text" id="gm-nom" autocomplete="name"></div>
             <div class="field"><label for="gm-mail">Su correo <span class="req">*</span></label><input type="email" id="gm-mail" autocomplete="email"></div>
           </div>
-          <label class="gm-ck" id="gm-prueba-w" hidden><input type="checkbox" id="gm-prueba"> Es una prueba (los correos van solo a Lucas y no se comparte con nadie)</label>
+          <label class="gm-ck" id="gm-prueba-w" hidden><input type="checkbox" id="gm-prueba" onchange="gmInvalidar()"> <span>Es una prueba: el pedido sale como TEST_ en Ad Manager, a Carlos le llega lo suyo y el resto solo a Lucas</span></label>
         </div>
         <div class="pb" style="border-top:1px solid var(--line)">
           <div id="gm-msg"></div>
           <div class="gm-btns"><button type="submit" class="btn big" id="gm-bval">Revisar</button><button type="button" class="btn primary big" id="gm-benv" onclick="gmValidar(true)" disabled>Enviar a Ad Manager</button></div>
-          <div class="hint" style="text-align:center;margin-top:10px">«Revisar» controla las reglas, la carpeta de piezas y el inventario disponible. Después se habilita «Enviar».</div>
+          <div class="hint" id="gm-why" style="text-align:center;margin-top:10px">Primero tocá «Revisar»: controla los datos, las piezas y el inventario. Si está todo bien, se habilita «Enviar a Ad Manager».</div>
         </div>
       </form>
       <div class="sticky">
@@ -1528,7 +1530,30 @@ function gmTotal(){
   $('gm-total').innerHTML = '<span>Total de las líneas: <b>'+gmMoney(t)+'</b></span>' + (oc ? '<span class="'+(Math.abs(dif) > 1 ? 'mal' : '')+'">OC: '+gmMoney(oc)+(Math.abs(dif) > 1 ? ' · diferencia '+gmMoney(dif) : ' · cuadra')+'</span>' : '');
   gmInvalidar();
 }
-function gmInvalidar(){ GM.validado = null; $('gm-benv').disabled = true; }
+function gmInvalidar(){ GM.validado = null; $('gm-benv').disabled = true; if($('gm-why')) $('gm-why').textContent = 'Primero tocá «Revisar»: controla los datos, las piezas y el inventario. Si está todo bien, se habilita «Enviar a Ad Manager».'; }
+// Control en el navegador antes de llamar al servidor: dice qué falta y marca el campo
+function gmChequeo(d){
+  const e = [], marcar = [];
+  const req = [['gm-anun', d.anunciante, 'el anunciante'], ['gm-camp', d.campana, 'el nombre de la campaña'], ['gm-oc', d.oc, 'la OC o propuesta'], ['gm-pres', d.presupuesto > 0, 'el monto de la OC'], ['gm-ini', d.inicio, 'la fecha de inicio'], ['gm-fin', d.fin, 'la fecha de fin'], ['gm-url', d.urlDestino, 'la URL de destino'], ['gm-cont', d.contacto, 'el contacto para testigos'], ['gm-nom', d.cargadoPor, 'quién carga'], ['gm-mail', d.cargadoEmail, 'su correo']];
+  req.forEach(([id, v, t]) => { if(!v){ e.push('Falta ' + t + '.'); marcar.push(id); } });
+  if(d.cargadoEmail && !/^[^@ ]+@[^@ ]+\.[^@ ]+$/.test(d.cargadoEmail)){ e.push('El correo de quien carga no es válido.'); marcar.push('gm-mail'); }
+  if(d.urlDestino && !/^https:\/\/[^ ]+\.[^ ]+/.test(d.urlDestino)){ e.push('La URL de destino tiene que empezar con https://'); marcar.push('gm-url'); }
+  if(d.inicio && d.inicio < gmMinInicio()){ e.push('El inicio tiene que ser desde el ' + gmF(gmMinInicio()) + ' (2 días hábiles de anticipación).'); marcar.push('gm-ini'); }
+  if(d.inicio && d.fin && d.fin < d.inicio){ e.push('La fecha de fin es anterior al inicio.'); marcar.push('gm-fin'); }
+  d.lineas.forEach((l, i) => {
+    const n = 'Línea ' + (i + 1) + ': ';
+    if(!l.bloques.length) e.push(n + 'elegí al menos un bloque.');
+    else if(!l.medidas.length) e.push(n + 'elegí al menos una medida.');
+    if(!(l.tarifa > 0)) e.push(n + 'falta la tarifa.');
+    if(l.costo === 'CPM' && !(l.impresiones > 0)) e.push(n + 'faltan las impresiones.');
+  });
+  if(!GM.carpeta && !GM.piezas.length) e.push('Faltan las piezas: subilas en el paso 4.');
+  if(GM.carpeta && !d.carpetaPiezas){ e.push('Falta el link de la carpeta de piezas.'); marcar.push('gm-carp'); }
+  document.querySelectorAll('#form-gm .gm-mal').forEach(x => x.classList.remove('gm-mal'));
+  marcar.forEach(id => $(id) && $(id).classList.add('gm-mal'));
+  return e;
+}
+function gmUrl(){ const el = $('gm-url'), v = el.value.trim(); if(v && !/^[a-z]+:\/\//i.test(v)) el.value = 'https://' + v.replace(/^\/+/, ''); else if(/^http:\/\//i.test(v)) el.value = v.replace(/^http:/i, 'https:'); }
 function gmDatos(conArchivos){
   const an = $('gm-anun'), nuevo = an.value === '__nuevo';
   return {
@@ -1542,18 +1567,22 @@ function gmDatos(conArchivos){
 }
 async function gmValidar(enviar){
   const ed = $('gm-ed').value; if(!ed){ toast('Elegí la edición'); return; }
+  gmUrl();
   const datos = gmDatos(enviar);
+  const faltan = gmChequeo(datos);
+  if(faltan.length){ $('gm-msg').innerHTML = '<div class="gm-er"><b>No se puede enviar todavía:</b><ul>'+faltan.map(x => '<li>'+esc(x)+'</li>').join('')+'</ul></div>'; $('gm-why').textContent = 'Corregí lo de arriba y tocá «Revisar» de nuevo.'; $('gm-msg').scrollIntoView({behavior:'smooth', block:'center'}); return; }
   localStorage.setItem('th_gam_nom', datos.cargadoPor); localStorage.setItem('th_gam_mail', datos.cargadoEmail);
   const b = enviar ? $('gm-benv') : $('gm-bval'); const txt = b.textContent; b.disabled = true; b.textContent = enviar ? 'Armando en Ad Manager…' : 'Revisando…';
   $('gm-msg').innerHTML = enviar ? '<div class="hint" style="text-align:center">Subiendo las piezas y armando el pedido. Puede tardar hasta un minuto.</div>' : '';
   try {
     const j = await gmApi(enviar ? 'enviar' : 'validar', {edicion: ed, datos});
     gmResultado(j, enviar);
-    if(enviar && j.status === 'ok'){ toast('Campaña enviada'); gmLimpiar(); }
+    if(enviar && j.status === 'ok'){ toast('Campaña enviada'); gmLimpiar(); $('gm-msg').innerHTML = ''; }
     else if(!enviar && j.status === 'ok'){ GM.validado = true; }
   } catch(e){ $('gm-msg').innerHTML = '<div class="gm-er">'+esc(e.message)+'</div>'; }
   b.textContent = txt; b.disabled = false; $('gm-benv').disabled = !GM.validado;
-  if(!enviar && GM.validado) $('gm-msg').innerHTML = '<div class="gm-ok">Todo en orden. Ya podés enviarla.</div>';
+  if(!enviar && GM.validado){ $('gm-msg').innerHTML = '<div class="gm-ok">Todo en orden. Ya podés enviarla.</div>' + ($('gm-res-b').querySelector('.gm-av') ? '<div class="gm-av">' + $('gm-res-b').querySelector('.gm-av').innerHTML + '</div>' : ''); $('gm-why').textContent = 'Si cambiás algún dato, hay que volver a tocar «Revisar».'; }
+  else if(!enviar && $('gm-res-b').querySelector('.gm-er')){ $('gm-msg').innerHTML = '<div class="gm-er">' + $('gm-res-b').querySelector('.gm-er').innerHTML + '</div>'; $('gm-why').textContent = 'Corregí lo de arriba y tocá «Revisar» de nuevo.'; }
 }
 function gmResultado(j, enviar){
   const L = (a) => '<ul>'+a.map(x => '<li>'+esc(x)+'</li>').join('')+'</ul>';
