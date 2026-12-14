@@ -1,0 +1,121 @@
+// Testigos de campañas de Ad Manager: abre la vista previa de cada línea en el sitio del país,
+// busca el espacio donde salió la pieza, saca la captura (desktop y mobile) y anota qué otros
+// anunciantes salieron en la misma página. Le devuelve todo a n8n («GAM · Testigos»).
+// El repo es público: el log no muestra nombres de clientes ni URLs de vista previa, solo conteos.
+import { chromium, devices } from 'playwright';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+
+const URL_N8N = process.env.N8N_TESTIGOS || 'https://forbesmexico.app.n8n.cloud/webhook/techhub-testigos';
+const CLAVE = process.env.TESTIGOS_CLAVE || '';
+const LOCAL = process.env.TESTIGOS_LOCAL || ''; // archivo de trabajos para probar sin n8n
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const DEBUG = !!process.env.TESTIGOS_DEBUG; // solo local: en Actions no se loguean URLs
+const log = (...a) => { if (DEBUG) console.log(new Date().toISOString().slice(11, 19), ...a); };
+let browser;
+const abrir = async () => { if (!browser || !browser.isConnected()) browser = await chromium.launch(process.env.CHROME_CANAL ? { channel: process.env.CHROME_CANAL } : {}); return browser; };
+
+async function n8n(cuerpo) {
+  const r = await fetch(URL_N8N, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-testigos-clave': CLAVE }, body: JSON.stringify(cuerpo) });
+  if (!r.ok) throw new Error('n8n respondió ' + r.status);
+  return r.json();
+}
+
+const DISPOSITIVOS = [
+  { id: 'desktop', ctx: { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 } },
+  { id: 'mobile', ctx: { ...devices['iPhone 13'], deviceScaleFactor: 2 } },
+];
+
+async function notas(sitio) {
+  const browser = await abrir();
+  // Las 3 primeras notas de la home: los bloques de nota (box, top) casi nunca están en la home
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const p = await ctx.newPage();
+  let links = [];
+  try {
+    await p.goto(sitio, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await esperar(2500);
+    const host = new URL(sitio).hostname.replace(/^www\./, '');
+    links = await p.$$eval('a[href]', (as, host) => [...new Set(as.map((a) => a.href.split('#')[0].split('?')[0]))]
+      .filter((h) => { try { const u = new URL(h); const s = u.pathname.split('/').filter(Boolean); return u.hostname.replace(/^www\./, '') === host && s.length >= 1 && s[s.length - 1].split('-').length >= 5 && !/(categoria|category|tag|autor|author|page)\//.test(u.pathname); } catch (e) { return false; } }), host);
+  } catch (e) { /* sin notas: se usa solo la home */ }
+  await ctx.close();
+  return links.slice(0, 3);
+}
+
+async function slots(p) {
+  return p.evaluate(() => {
+    const g = window.googletag;
+    if (!g || !g.pubads) return [];
+    return g.pubads().getSlots().map((s) => {
+      const i = s.getResponseInformation() || {};
+      const el = document.getElementById(s.getSlotElementId());
+      const r = el ? el.getBoundingClientRect() : { width: 0, height: 0, top: 0 };
+      return { div: s.getSlotElementId(), adUnit: s.getAdUnitPath(), advertiserId: String(i.advertiserId || ''), lineItemId: String(i.lineItemId || ''), creativeId: String(i.creativeId || ''), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top + window.scrollY) };
+    });
+  });
+}
+
+async function recorrer(p) {
+  // Baja de a poco para que carguen los espacios con carga diferida
+  const alto = await p.evaluate(() => document.body.scrollHeight);
+  for (let y = 0; y < Math.min(alto, 14000); y += 700) { await p.evaluate((y) => window.scrollTo(0, y), y); await esperar(350); }
+  await esperar(2500);
+}
+
+async function capturarLinea(sitio, paginas, linea) {
+  const out = [];
+  const query = new URL(linea.preview).search; // ?google_preview=…&iu=…&gdfp_req=1&lineItemId=…&creativeId=…
+  for (const d of DISPOSITIVOS) {
+    let hecho = null;
+    for (const pag of paginas) {
+      let ctx;
+      try {
+        ctx = await (await abrir()).newContext(d.ctx);
+        const p = await ctx.newPage();
+        log(d.id, 'abro', pag);
+        await p.goto(pag + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await p.waitForFunction(() => window.googletag && window.googletag.pubadsReady, null, { timeout: 30000 }).catch(() => {});
+        await esperar(5000);
+        await recorrer(p);
+        const ss = await slots(p);
+        log(d.id, 'espacios', ss.length, ss.map((x) => x.lineItemId).join(','));
+        const mio = ss.find((s) => s.lineItemId === String(linea.lineItemId) && s.w > 0 && s.h > 0) || ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
+        if (mio) {
+          await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), mio.div);
+          await esperar(6500);
+          const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
+          const img = await p.screenshot({ type: 'jpeg', quality: 80 });
+          const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
+          const otros = ss.filter((s) => s.div !== mio.div && s.advertiserId && s.advertiserId !== '0' && s.lineItemId !== String(linea.lineItemId))
+            .map((s) => ({ advertiserId: s.advertiserId, lineItemId: s.lineItemId, adUnit: s.adUnit, enPantalla: s.h > 0 && s.top < vy + vh && s.top + s.h > vy }));
+          hecho = { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, pagina: pag, adUnit: mio.adUnit, ancho: mio.w, alto: mio.h, imgW: vs.width * dpr, imgH: vs.height * dpr, img: img.toString('base64'), otros, encontrado: true };
+        }
+      } catch (e) { log(d.id, 'falló', String(e.message || e).slice(0, 120)); }
+      if (ctx) await ctx.close().catch(() => {});
+      if (hecho) break;
+    }
+    out.push(hecho || { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, encontrado: false });
+  }
+  return out;
+}
+
+try {
+  const { trabajos = [] } = LOCAL ? JSON.parse(readFileSync(LOCAL, 'utf8')) : await n8n({ accion: 'pendientes' });
+  console.log('Campañas con testigos pendientes:', trabajos.length);
+  for (const t of trabajos) {
+    const paginas = [...(await notas(t.sitio)), t.sitio];
+    const capturas = [];
+    for (const l of t.lineas || []) capturas.push(...(await capturarLinea(t.sitio, paginas, l)));
+    console.log('Capturas:', capturas.filter((c) => c.encontrado).length, 'de', capturas.length);
+    if (LOCAL && !process.env.TESTIGOS_ENVIAR) {
+      mkdirSync('salida', { recursive: true });
+      capturas.forEach((c, i) => { if (c.img) writeFileSync(`salida/${i}-${c.dispositivo}.jpg`, Buffer.from(c.img, 'base64')); });
+      writeFileSync('salida/resultado.json', JSON.stringify(capturas.map(({ img, ...x }) => x), null, 1));
+    } else {
+      const r = await n8n({ accion: 'resultado', solicitudId: t.solicitudId, lineas: (t.lineas || []).map(({ preview, ...x }) => x), capturas });
+      console.log('n8n:', r && r.ok ? 'ok' : 'error');
+    }
+  }
+} finally {
+  if (browser) await browser.close().catch(() => {});
+}

@@ -1,0 +1,52 @@
+# Testigos de campañas de Ad Manager (GAM · Testigos en n8n).
+# Cada 30 min en horario hábil de CDMX (L-V 8:00-19:30) pregunta a n8n si hay campañas en vivo sin testigos;
+# si hay, saca las capturas con Chrome y se las devuelve a n8n, que arma la presentación y avisa al ejecutivo.
+# Repo público: el log solo muestra conteos (sin clientes ni links de vista previa).
+name: Testigos GAM
+
+on:
+  schedule:
+    - cron: '7,37 14-23 * * 1-5'
+    - cron: '7,37 0-1 * * 2-6'
+  workflow_dispatch:
+
+concurrency:
+  group: testigos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  capturar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TESTIGOS_CLAVE: ${{ secrets.TESTIGOS_CLAVE }}
+      N8N_TESTIGOS: https://forbesmexico.app.n8n.cloud/webhook/techhub-testigos
+    steps:
+      - name: ¿Hay campañas pendientes?
+        id: hay
+        run: |
+          n=$(curl -s -m 120 -X POST "$N8N_TESTIGOS" -H 'Content-Type: application/json' -H "x-testigos-clave: $TESTIGOS_CLAVE" -d '{"accion":"pendientes"}' | jq '.trabajos | length' 2>/dev/null || echo 0)
+          echo "Campañas pendientes: ${n:-0}"
+          echo "n=${n:-0}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.hay.outputs.n != '0'
+        with:
+          sparse-checkout: .github/testigos
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.n != '0'
+        with:
+          node-version: 20
+      - name: Instalar Chrome
+        if: steps.hay.outputs.n != '0'
+        working-directory: .github/testigos
+        run: |
+          npm init -y > /dev/null
+          npm i playwright@1 --silent
+          npx playwright install --with-deps chromium > /dev/null
+      - name: Sacar testigos
+        if: steps.hay.outputs.n != '0'
+        working-directory: .github/testigos
+        run: node capturar.mjs
