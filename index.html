@@ -129,7 +129,7 @@ a.mt-si{text-decoration:none}a.mt-si:hover{background:var(--green);color:#0A0A0A
 label,.lbl{display:block;font-size:11px;font-weight:600;letter-spacing:1.1px;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
 .req{color:var(--red)}
 .opt{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink-4)}
-input[type=text],input[type=email],input[type=password],textarea,select{width:100%;background:var(--field);border:1px solid #262624;border-radius:10px;padding:10px 13px;font:inherit;font-size:14px;color:var(--ink);outline:none;transition:border-color .15s}
+input[type=text],input[type=email],input[type=password],input[type=search],textarea,select{width:100%;background:var(--field);border:1px solid #262624;border-radius:10px;padding:10px 13px;font:inherit;font-size:14px;color:var(--ink);outline:none;transition:border-color .15s}
 textarea{resize:vertical;min-height:44px;line-height:1.55}
 input::placeholder,textarea::placeholder{color:#4A4944}
 input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
@@ -418,6 +418,23 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
 @media (max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}.sticky{position:static}.h1{font-size:32px}.crumbs{display:none}}
 @media (max-width:560px){.row,.cards,.cards.two{grid-template-columns:minmax(0,1fr)}.logo span{display:none}.meter{flex-wrap:wrap}.meter .lab{white-space:normal}.tool-head .actions{margin-left:0}.wrap{padding:22px 16px 60px}.top-in{padding:10px 16px}.article{padding:22px 18px}}
 /* Campañas programáticas (GAM) */
+.gm-blq{display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto;margin-top:8px;padding:2px}
+.gm-blq button{font:inherit;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);border-radius:8px;padding:5px 9px;cursor:pointer}
+.gm-blq button[aria-pressed=true]{border-color:var(--red);background:var(--red-bg);color:var(--ink)}
+.gm-blq button .r{color:var(--amber);margin-left:4px}
+.gm-bsel{font-size:12px;color:var(--ink-3);margin-top:6px}
+.gm-sub{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--ink-3);margin-top:10px}
+.gm-drop{text-transform:none;letter-spacing:0;font-weight:400;display:block;border:1.5px dashed var(--line-2);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--ink-2);transition:all .15s}
+.gm-drop:hover,.gm-drop.on{border-color:var(--red);background:var(--red-bg)}
+.gm-drop b{display:block;font-weight:500;font-size:14px}.gm-drop small{display:block;color:var(--ink-3);font-size:12px;margin-top:4px}
+.gm-pz{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.gm-pz>div{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel-2);position:relative;font-size:12px}
+.gm-pz img{width:100%;height:90px;object-fit:contain;background:#fff;border-radius:6px;display:block;margin-bottom:6px}
+.gm-pz .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.gm-pz .md{color:var(--ink-3)}.gm-pz .ok{color:var(--green)}.gm-pz .no{color:var(--amber)}
+.gm-pz .x{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:11px;padding:2px 6px}
+.gm-lnk{background:none;border:0;color:var(--ink-3);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-top:10px}
+.gm-falta{font-size:12px;color:var(--amber);margin-top:8px}
 .gm-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .gm-tabs button[role=tab]{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ink-3);padding:8px 4px;margin-right:10px;font:inherit;font-size:14px;cursor:pointer}
 .gm-tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
@@ -1117,7 +1134,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
           <div class="bc-row">
             <div class="field"><label for="gm-ed">Edición</label><select id="gm-ed" disabled></select></div>
             <div class="field"><label for="gm-anun">Anunciante <span class="req">*</span></label><select id="gm-anun" onchange="gmAnun()"></select>
-              <input type="text" id="gm-anun-nuevo" hidden placeholder="Nombre del anunciante nuevo" style="margin-top:8px"></div>
+              <input type="text" id="gm-anun-nuevo" hidden placeholder="Nombre del anunciante nuevo" style="margin-top:8px" oninput="gmParecido()"><div id="gm-anun-hint"></div></div>
           </div>
           <div class="bc-row">
             <div class="field"><label for="gm-camp">Campaña <span class="req">*</span></label><input type="text" id="gm-camp" placeholder="Ej.: Diciembre 2026"></div>
@@ -1137,16 +1154,23 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
           <div class="hint" id="gm-ini-hint"></div>
         </div>
         <div class="step">
-          <div class="step-h"><span class="step-n">3</span><span class="step-t">Posiciones</span></div>
+          <div class="step-h"><span class="step-n">3</span><span class="step-t">Líneas: bloques de Ad Manager</span></div>
           <div id="gm-lineas"></div>
-          <button type="button" class="btn" onclick="gmAddLinea()">+ Agregar posición</button>
+          <button type="button" class="btn" onclick="gmAddLinea()">+ Agregar línea</button>
           <div class="gm-total" id="gm-total"></div>
         </div>
         <div class="step">
           <div class="step-h"><span class="step-n">4</span><span class="step-t">Piezas y contacto</span></div>
           <div class="field"><label for="gm-url">URL de destino <span class="req">*</span></label><input type="text" id="gm-url" placeholder="https://"></div>
-          <div class="field"><label for="gm-carp">Carpeta de piezas en Drive <span class="req">*</span></label><input type="text" id="gm-carp" placeholder="https://drive.google.com/drive/folders/…">
-            <div class="hint">JPG, PNG o GIF con las medidas de las posiciones. Compartida con ldeges@forbes.com.mx (lector).</div></div>
+          <div class="field" id="gm-pz-w"><label>Piezas <span class="req">*</span></label>
+            <label class="gm-drop" id="gm-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');gmArchivos(event.dataTransfer.files)">
+              <input type="file" id="gm-files" multiple accept="image/png,image/jpeg,image/gif" hidden onchange="gmArchivos(this.files);this.value=''">
+              <b>Arrastrá las piezas acá o hacé clic para elegirlas</b><small>JPG, PNG o GIF · una por medida · hasta 1 MB cada una (ideal menos de 150 KB)</small></label>
+            <div id="gm-piezas"></div>
+            <button type="button" class="gm-lnk" onclick="gmModoCarpeta(true)">Prefiero pasar una carpeta de Drive</button></div>
+          <div class="field" id="gm-carp-w" hidden><label for="gm-carp">Carpeta de piezas en Drive <span class="req">*</span></label><input type="text" id="gm-carp" placeholder="https://drive.google.com/drive/folders/…" oninput="gmInvalidar()">
+            <div class="hint">JPG, PNG o GIF con las medidas de las líneas. Compartida con ldeges@forbes.com.mx (lector).</div>
+            <button type="button" class="gm-lnk" onclick="gmModoCarpeta(false)">Mejor subo las piezas acá</button></div>
           <div class="field"><label for="gm-cont">Contacto para testigos <span class="req">*</span></label><input type="text" id="gm-cont" placeholder="Nombre y correo del cliente o la agencia"></div>
           <div class="bc-row">
             <div class="field"><label for="gm-nom">Quién carga <span class="req">*</span></label><input type="text" id="gm-nom" autocomplete="name"></div>
@@ -1162,7 +1186,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
       </form>
       <div class="sticky">
         <div class="panel" id="gm-how"><div class="how"><h3>Cómo funciona</h3><ul class="rules">
-          <li><span class="k">Cargás</span><span>Los datos de la OC, las posiciones y la carpeta con las piezas. Con 2 días hábiles de anticipación.</span></li>
+          <li><span class="k">Cargás</span><span>Los datos de la OC, los bloques de Ad Manager y las piezas. Con 2 días hábiles de anticipación.</span></li>
           <li><span class="k">Se arma</span><span>El pedido, las líneas y las piezas se crean solos en Ad Manager, sin aprobar.</span></li>
           <li><span class="k">Carlos</span><span>Lo aprueba o lo desaprueba con el motivo en las notas del pedido. Te llega el aviso.</span></li>
           <li><span class="k">Cambios</span><span>Se piden desde «Campañas» y le llegan a Carlos. El Hub detecta cuando los aplica.</span></li>
@@ -1430,27 +1454,73 @@ async function gmCatalogo(){
   } catch(e){ $('gm-anun').innerHTML = '<option value="">No se pudo cargar</option>'; toast(e.message); }
   gmAnun(); gmPintarLineas();
 }
-function gmAnun(){ $('gm-anun-nuevo').hidden = $('gm-anun').value !== '__nuevo'; gmInvalidar(); }
-function gmAddLinea(silencio){ GM.lineas.push({posicion:'', medidas:[], costo:'CPM', tarifa:'', impresiones:''}); if(silencio !== true) gmPintarLineas(); }
+function gmAnun(){ $('gm-anun-nuevo').hidden = $('gm-anun').value !== '__nuevo'; if($('gm-anun').value !== '__nuevo') $('gm-anun-hint').innerHTML = ''; else gmParecido(); gmInvalidar(); }
+function gmAddLinea(silencio){ GM.lineas.push({bloques:[], medidas:[], costo:'CPM', tarifa:'', impresiones:'', filtro:''}); if(silencio !== true) gmPintarLineas(); }
 function gmDelLinea(i){ GM.lineas.splice(i,1); if(!GM.lineas.length) gmAddLinea(true); gmPintarLineas(); }
-function gmSetL(i, k, v){ GM.lineas[i][k] = v; if(k === 'posicion'){ const p = gmPos(v); GM.lineas[i].medidas = p && p.medidas.length === 1 ? [p.medidas[0]] : []; gmPintarLineas(); } else if(k === 'costo') gmPintarLineas(); else gmTotal(); gmInvalidar(); }
-function gmMed(i, m){ const a = GM.lineas[i].medidas; const x = a.indexOf(m); x >= 0 ? a.splice(x,1) : a.push(m); gmPintarLineas(); gmInvalidar(); }
-const gmPos = n => ((GM.cat && GM.cat.posiciones) || []).find(p => p.posicion === n);
+function gmSetL(i, k, v){ GM.lineas[i][k] = v; if(k === 'costo') gmPintarLineas(); else gmTotal(); gmInvalidar(); }
+function gmMed(i, m){ const a = GM.lineas[i].medidas; const x = a.indexOf(m); x >= 0 ? a.splice(x,1) : a.push(m); gmMeds(i); gmPintarPiezas(); gmInvalidar(); }
+const gmBloques = () => (GM.cat && GM.cat.bloques) || [];
+const gmMedsDe = l => [...new Set(gmBloques().filter(b => l.bloques.includes(b.id)).flatMap(b => b.medidas))].sort((a,b) => parseInt(a) - parseInt(b));
+function gmBloque(i, id){
+  const l = GM.lineas[i], x = l.bloques.indexOf(id); x >= 0 ? l.bloques.splice(x,1) : l.bloques.push(id);
+  const ms = gmMedsDe(l); l.medidas = l.medidas.filter(m => ms.includes(m)); if(ms.length === 1) l.medidas = [ms[0]];
+  gmChips(i); gmMeds(i); gmPintarPiezas(); gmInvalidar();
+}
+function gmFiltro(i, v){ GM.lineas[i].filtro = v; gmChips(i); }
+function gmChips(i){
+  const l = GM.lineas[i], q = (l.filtro||'').toLowerCase().trim(), bs = gmBloques();
+  const vis = bs.filter(b => !q || b.nombre.toLowerCase().includes(q) || b.medidas.some(m => m.includes(q)) || l.bloques.includes(b.id));
+  $('gm-ch'+i).innerHTML = vis.map(b => '<button type="button" aria-pressed="'+l.bloques.includes(b.id)+'" title="'+esc(b.medidas.join(', '))+(b.revisar?' · revisar con Carlos':'')+'" onclick="gmBloque('+i+',\''+esc(b.id)+'\')">'+esc(b.nombre)+(b.revisar?'<span class="r">•</span>':'')+'</button>').join('') || '<span class="hint">Ningún bloque coincide con la búsqueda.</span>';
+  const sel = bs.filter(b => l.bloques.includes(b.id));
+  $('gm-bs'+i).textContent = sel.length ? sel.length + (sel.length === 1 ? ' bloque elegido: ' : ' bloques elegidos: ') + sel.map(b => b.nombre).join(', ') : 'Elegí uno o más bloques. Pasá el mouse para ver sus medidas.';
+}
+function gmMeds(i){
+  const l = GM.lineas[i], ms = gmMedsDe(l);
+  $('gm-md'+i).innerHTML = ms.length ? '<div class="gm-sub">Medidas</div><div class="gm-med">'+ms.map(m => '<label class="'+(l.medidas.includes(m)?'on':'')+'"><input type="checkbox" '+(l.medidas.includes(m)?'checked':'')+' onchange="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+'</label>').join('')+'</div>' : '';
+}
 function gmDiasCamp(){ const a = $('gm-ini').value, b = $('gm-fin').value; if(!a || !b) return 0; return Math.max(0, Math.round((new Date(b) - new Date(a))/864e5) + 1); }
 function gmMontoL(l){ return l.costo === 'CPD' ? gmNum(l.tarifa) * gmDiasCamp() : gmNum(l.tarifa) * gmNum(l.impresiones) / 1000; }
 function gmPintarLineas(){
-  const pos = (GM.cat && GM.cat.posiciones) || [];
-  $('gm-lineas').innerHTML = GM.lineas.map((l,i) => {
-    const p = gmPos(l.posicion);
-    return '<div class="gm-linea"><div class="gm-lh"><span>Línea '+(i+1)+'</span>'+(GM.lineas.length > 1 ? '<button type="button" class="gm-x" onclick="gmDelLinea('+i+')">Quitar ✕</button>' : '')+'</div>'+
-      '<select onchange="gmSetL('+i+',\'posicion\',this.value)" '+(pos.length?'':'disabled')+'><option value="">'+(pos.length?'Elegí la posición…':'Elegí primero la edición')+'</option>'+pos.map(x => '<option '+(x.posicion===l.posicion?'selected':'')+'>'+esc(x.posicion)+'</option>').join('')+'</select>'+
-      (p ? '<div class="gm-med">'+p.medidas.map(m => '<label class="'+(l.medidas.includes(m)?'on':'')+'"><input type="checkbox" '+(l.medidas.includes(m)?'checked':'')+' onchange="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+'</label>').join('')+'</div>'+(p.revisar?'<div class="hint">'+esc(p.revisar)+'</div>':'') : '')+
+  const hay = gmBloques().length;
+  $('gm-lineas').innerHTML = GM.lineas.map((l,i) =>
+    '<div class="gm-linea"><div class="gm-lh"><span>Línea '+(i+1)+'</span>'+(GM.lineas.length > 1 ? '<button type="button" class="gm-x" onclick="gmDelLinea('+i+')">Quitar ✕</button>' : '')+'</div>'+
+      (hay ? '<input type="search" placeholder="Buscar bloque (ej.: fmx-is-b, 300x250)" value="'+esc(l.filtro||'')+'" oninput="gmFiltro('+i+',this.value)"><div class="gm-blq" id="gm-ch'+i+'"></div><div class="gm-bsel" id="gm-bs'+i+'"></div>' : '<div class="hint">'+(GM.cat ? 'Esta edición no tiene bloques vendibles cargados.' : 'Cargando los bloques de Ad Manager…')+'</div><div id="gm-ch'+i+'" hidden></div><div id="gm-bs'+i+'" hidden></div>')+
+      '<div id="gm-md'+i+'"></div>'+
       '<div class="gm-row4"><select onchange="gmSetL('+i+',\'costo\',this.value)"><option '+(l.costo==='CPM'?'selected':'')+' value="CPM">CPM</option><option '+(l.costo==='CPD'?'selected':'')+' value="CPD">CPD (por día)</option></select>'+
       '<input type="text" inputmode="decimal" placeholder="Tarifa MXN" value="'+esc(l.tarifa)+'" oninput="gmSetL('+i+',\'tarifa\',this.value)">'+
       (l.costo === 'CPM' ? '<input type="text" inputmode="numeric" placeholder="Impresiones" value="'+esc(l.impresiones)+'" oninput="gmSetL('+i+',\'impresiones\',this.value)">' : '<input type="text" disabled placeholder="Todo el día, todos los días">')+'</div>'+
-      '<div class="gm-monto" id="gm-m'+i+'"></div></div>';
-  }).join('');
-  gmTotal();
+      '<div class="gm-monto" id="gm-m'+i+'"></div></div>').join('');
+  if(hay) GM.lineas.forEach((l,i) => { gmChips(i); gmMeds(i); });
+  gmTotal(); gmPintarPiezas();
+}
+/* --- Piezas subidas en el Hub --- */
+GM.piezas = []; GM.carpeta = false;
+function gmModoCarpeta(on){ GM.carpeta = on; $('gm-carp-w').hidden = !on; $('gm-pz-w').hidden = on; gmInvalidar(); }
+function gmLeer(file){ return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => ok({nombre: file.name, tipo: file.type, peso: file.size, medida: im.naturalWidth+'x'+im.naturalHeight, base64: String(r.result).split(',')[1], url: r.result}); im.onerror = () => mal(new Error('No se pudo leer ' + file.name)); im.src = r.result; }; r.onerror = () => mal(new Error('No se pudo leer ' + file.name)); r.readAsDataURL(file); }); }
+async function gmArchivos(files){
+  for(const f of Array.from(files||[])){
+    if(!/^image\/(png|jpeg|gif)$/.test(f.type)){ toast(f.name + ': solo JPG, PNG o GIF'); continue; }
+    if(f.size > 1024*1024){ toast(f.name + ': pesa más de 1 MB'); continue; }
+    if(GM.piezas.reduce((t,p) => t + p.peso, 0) + f.size > 8*1024*1024){ toast('Máximo 8 MB entre todas las piezas'); break; }
+    if(GM.piezas.some(p => p.nombre === f.name && p.peso === f.size)) continue;
+    try { GM.piezas.push(await gmLeer(f)); } catch(e){ toast(e.message); }
+  }
+  gmPintarPiezas(); gmInvalidar();
+}
+function gmQuitarPieza(i){ GM.piezas.splice(i,1); gmPintarPiezas(); gmInvalidar(); }
+function gmPintarPiezas(){
+  if(!$('gm-piezas')) return;
+  const pedidas = new Set(GM.lineas.flatMap(l => l.medidas));
+  $('gm-piezas').innerHTML = (GM.piezas.length ? '<div class="gm-pz">'+GM.piezas.map((p,i) => '<div><button type="button" class="x" onclick="gmQuitarPieza('+i+')" aria-label="Quitar">✕</button><img src="'+p.url+'" alt=""><div class="nm" title="'+esc(p.nombre)+'">'+esc(p.nombre)+'</div><div class="md">'+esc(p.medida)+' · '+Math.round(p.peso/1024)+' KB</div>'+
+      (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida elegida</div>')+(p.peso > 150*1024 ? '<div class="no">Pesa más de 150 KB</div>' : '')+'</div>').join('')+'</div>' : '')+
+    (() => { const f = [...pedidas].filter(m => !GM.piezas.some(p => p.medida === m)); return f.length && GM.piezas.length ? '<div class="gm-falta">Falta pieza para: '+f.map(esc).join(', ')+'</div>' : ''; })();
+}
+function gmParecido(){
+  gmInvalidar();
+  const norm = x => String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(s\.?a\.?( de c\.?v\.?)?|s\.?a\.?s\.?|s\.?r\.?l\.?|inc|ltda|sa de cv)\b/g,'').replace(/[^a-z0-9]/g,'');
+  const n = norm($('gm-anun-nuevo').value), as = (GM.cat && GM.cat.anunciantes) || [];
+  const hits = n.length >= 3 ? as.filter(a => { const m = norm(a.nombre); return m && (m === n || (m.length >= 4 && n.length >= 4 && (m.includes(n) || n.includes(m)))); }).slice(0,3) : [];
+  $('gm-anun-hint').innerHTML = hits.length ? '<div class="gm-av" style="margin-top:8px">'+(hits.some(a => norm(a.nombre) === n) ? 'Ya existe en Ad Manager:' : '¿Es alguno de estos? Ya existen en Ad Manager:')+' '+hits.map(a => '<button type="button" class="btn" style="padding:4px 10px;margin:4px 4px 0 0" onclick="$(\'gm-anun\').value=\''+esc(a.id)+'\';gmAnun()">Usar «'+esc(a.nombre)+'»</button>').join('')+'</div>' : '';
 }
 function gmTotal(){
   let t = 0; GM.lineas.forEach((l,i) => { const m = gmMontoL(l); t += m; const el = $('gm-m'+i); if(el) el.textContent = m ? 'Monto: ' + gmMoney(m) + (l.costo==='CPD' && gmDiasCamp() ? ' ('+gmDiasCamp()+' días)' : '') : ''; });
@@ -1459,27 +1529,28 @@ function gmTotal(){
   gmInvalidar();
 }
 function gmInvalidar(){ GM.validado = null; $('gm-benv').disabled = true; }
-function gmDatos(){
+function gmDatos(conArchivos){
   const an = $('gm-anun'), nuevo = an.value === '__nuevo';
   return {
     anunciante: nuevo ? $('gm-anun-nuevo').value.trim() : (an.selectedOptions[0] && an.value ? an.selectedOptions[0].textContent : ''),
     anuncianteId: nuevo ? '' : an.value, agencia: $('gm-agencia').value.trim(), campana: $('gm-camp').value.trim(), oc: $('gm-oc').value.trim(),
-    presupuesto: gmNum($('gm-pres').value), inicio: $('gm-ini').value, fin: $('gm-fin').value, urlDestino: $('gm-url').value.trim(), carpetaPiezas: $('gm-carp').value.trim(),
+    presupuesto: gmNum($('gm-pres').value), inicio: $('gm-ini').value, fin: $('gm-fin').value, urlDestino: $('gm-url').value.trim(), carpetaPiezas: GM.carpeta ? $('gm-carp').value.trim() : '',
+    piezas: GM.carpeta ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
     contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked,
-    lineas: GM.lineas.map(l => ({posicion: l.posicion, medidas: l.medidas.slice(), costo: l.costo, tarifa: gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0}))
+    lineas: GM.lineas.map(l => ({bloques: l.bloques.slice(), medidas: l.medidas.slice(), costo: l.costo, tarifa: gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0}))
   };
 }
 async function gmValidar(enviar){
   const ed = $('gm-ed').value; if(!ed){ toast('Elegí la edición'); return; }
-  const datos = gmDatos();
+  const datos = gmDatos(enviar);
   localStorage.setItem('th_gam_nom', datos.cargadoPor); localStorage.setItem('th_gam_mail', datos.cargadoEmail);
   const b = enviar ? $('gm-benv') : $('gm-bval'); const txt = b.textContent; b.disabled = true; b.textContent = enviar ? 'Armando en Ad Manager…' : 'Revisando…';
-  $('gm-msg').innerHTML = enviar ? '<div class="hint" style="text-align:center">Puede tardar hasta un minuto: se crean el pedido, las líneas y las piezas.</div>' : '';
+  $('gm-msg').innerHTML = enviar ? '<div class="hint" style="text-align:center">Subiendo las piezas y armando el pedido. Puede tardar hasta un minuto.</div>' : '';
   try {
     const j = await gmApi(enviar ? 'enviar' : 'validar', {edicion: ed, datos});
     gmResultado(j, enviar);
     if(enviar && j.status === 'ok'){ toast('Campaña enviada'); gmLimpiar(); }
-    else if(!enviar && j.status === 'ok'){ GM.validado = JSON.stringify(datos); }
+    else if(!enviar && j.status === 'ok'){ GM.validado = true; }
   } catch(e){ $('gm-msg').innerHTML = '<div class="gm-er">'+esc(e.message)+'</div>'; }
   b.textContent = txt; b.disabled = false; $('gm-benv').disabled = !GM.validado;
   if(!enviar && GM.validado) $('gm-msg').innerHTML = '<div class="gm-ok">Todo en orden. Ya podés enviarla.</div>';
@@ -1497,7 +1568,7 @@ function gmResultado(j, enviar){
 }
 function gmLimpiar(){
   ['gm-camp','gm-agencia','gm-oc','gm-pres','gm-ini','gm-fin','gm-url','gm-carp','gm-cont','gm-anun-nuevo'].forEach(id => $(id).value = '');
-  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-prueba').checked = false; GM.lineas = []; gmAddLinea(); gmInvalidar();
+  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
 }
 
 /* --- Listado y detalle --- */
