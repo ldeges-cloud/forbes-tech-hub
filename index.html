@@ -1095,7 +1095,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
   </section>
 
   <section class="view" id="v-gam" aria-labelledby="h-gam">
-    <div class="tool-head"><div><div class="eyebrow">Regional · Comercial · Google Ad Manager</div><h1 class="h1" id="h-gam">Campañas programáticas</h1></div>
+    <div class="tool-head"><div><div class="eyebrow" id="gm-eyebrow">Comercial · Google Ad Manager</div><h1 class="h1" id="h-gam">GAM</h1></div>
       <div class="gm-tabs" id="gm-tabs" role="tablist" hidden>
         <button type="button" role="tab" id="gm-t-control" aria-selected="false" onclick="gmTab('control')" hidden>Control</button>
         <button type="button" role="tab" id="gm-t-nueva" aria-selected="true" onclick="gmTab('nueva')" hidden>Cargar campaña</button>
@@ -1115,7 +1115,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
         <div class="step">
           <div class="step-h"><span class="step-n">1</span><span class="step-t">Edición y anunciante</span></div>
           <div class="bc-row">
-            <div class="field"><label for="gm-ed">Edición <span class="req">*</span></label><select id="gm-ed" onchange="gmCatalogo()"></select></div>
+            <div class="field"><label for="gm-ed">Edición</label><select id="gm-ed" disabled></select></div>
             <div class="field"><label for="gm-anun">Anunciante <span class="req">*</span></label><select id="gm-anun" onchange="gmAnun()"></select>
               <input type="text" id="gm-anun-nuevo" hidden placeholder="Nombre del anunciante nuevo" style="margin-top:8px"></div>
           </div>
@@ -1235,16 +1235,16 @@ const PAISES = {
        manual:'https://docs.google.com/document/d/1WjA1WaAioxbNPAfeLeN1NMRRbvu37JHZTpU3N9kq6lI/edit', sdManual:'https://docs.google.com/document/d/1WjA1WaAioxbNPAfeLeN1NMRRbvu37JHZTpU3N9kq6lI/edit',
        urlBase:'forbes.pe/brand-voice/', idioma:'Español neutro, tercera persona, sin peruanismos coloquiales',
        sd:{lector:'peruano', lea:'Lee también', leaPos:'medio', cierre:'Este artículo se publicó originalmente en', pais:'Perú', locale:'es-PE', tz:'America/Lima'},
-       tools:['brand-voice','checker','sindicados','social-media','presentacion-semanal','buscador-campanas']},
+       tools:['brand-voice','checker','sindicados','social-media','presentacion-semanal','buscador-campanas','gam']},
   mx: {code:'MX', nombre:'México', edicion:'Forbes México', activo:true, dominio:'forbes.com.mx', correo:'nombre@forbes.com.mx',
-       tools:['social-media','presentacion-semanal','buscador-campanas'], verifica:'social'},
+       tools:['social-media','presentacion-semanal','buscador-campanas','gam'], verifica:'social'},
   co: {code:'CO', nombre:'Colombia', edicion:'Forbes Colombia', activo:true, sdManual:'https://docs.google.com/document/d/1HIXu_mCdgW2BGe7nNk2JVkTbpR3uFE72V9s676_t2cg/edit', dominio:'forbes.co', correo:'nombre@forbes.co',
        cifras:'US$8.400 millones y US$4,07 billones; punto para miles y coma para decimales',
        sd:{lector:'colombiano', lea:'Lea también', leaPos:'final', cierre:'Este artículo fue publicado originalmente por', pais:'Colombia', locale:'es-CO', tz:'America/Bogota'},
-       tools:['sindicados','social-media','presentacion-semanal','buscador-campanas'], verifica:'sindicados'},
-  cl: {code:'CL', nombre:'Chile', edicion:'Forbes Chile', activo:true, dominio:'forbes.cl', tools:['social-media','presentacion-semanal','buscador-campanas'], verifica:'social'},
-  rd: {code:'RD', nombre:'República Dominicana', edicion:'Forbes República Dominicana', activo:true, dominio:'forbes.do', tools:['social-media','presentacion-semanal','buscador-campanas'], verifica:'social'},
-  ca: {code:'CA', nombre:'Centroamérica', edicion:'Forbes Centroamérica', activo:true, dominio:'forbescentroamerica.com', tools:['social-media','presentacion-semanal','buscador-campanas'], verifica:'social'}
+       tools:['sindicados','social-media','presentacion-semanal','buscador-campanas','gam'], verifica:'sindicados'},
+  cl: {code:'CL', nombre:'Chile', edicion:'Forbes Chile', activo:true, dominio:'forbes.cl', tools:['social-media','presentacion-semanal','buscador-campanas','gam'], verifica:'social'},
+  rd: {code:'RD', nombre:'República Dominicana', edicion:'Forbes República Dominicana', activo:true, dominio:'forbes.do', tools:['social-media','presentacion-semanal','buscador-campanas','gam'], verifica:'social'},
+  ca: {code:'CA', nombre:'Centroamérica', edicion:'Forbes Centroamérica', activo:true, dominio:'forbescentroamerica.com', tools:['social-media','presentacion-semanal','buscador-campanas','gam'], verifica:'social'}
 };
 const TOOLS = [
   {id:'brand-voice', ic:'B', nombre:'Generador Brand Voice', desc:'Del brief del cliente a una nota patrocinada lista para revisión. Aprende del estilo de la edición con cada nota que corrigen los redactores.', equipo:'Comercial', activo:true},
@@ -1253,6 +1253,7 @@ const TOOLS = [
   {id:'social-media', ic:'R', nombre:'Reporte semanal de redes', desc:'Reporte semanal de redes con un clic: el Excel de la edición completo con Metricool, YouTube Analytics y GA4, guardado en Drive.', equipo:'Social Media', activo:true},
   {id:'presentacion-semanal', ic:'P', nombre:'Presentación semanal de redes', desc:'La presentación del reporte semanal lista en Slides: delivery contra el calendario, resultados contra las 4 semanas previas, semáforo, mejores y peores contenidos y audiencias. El CM solo escribe el análisis.', equipo:'Social Media', activo:true},
   {id:'buscador-campanas', ic:'B', nombre:'Buscador de campañas', desc:'Busca una campaña por palabras clave en todas las redes y en la pauta de Meta, y arma el informe en Slides con la marca Forbes, más una planilla por pieza en Sheets. Llega por correo.', equipo:'Social Media', activo:true},
+  {id:'gam', ic:'G', nombre:'GAM', desc:'Campañas programáticas en Google Ad Manager: carga de la OC, armado automático del pedido, aprobación de Carlos, seguimiento y presentación de cierre.', equipo:'Comercial', activo:true},
   {id:'pre-diseno', ic:'P', nombre:'Checker pre-diseño', desc:'Revisión del texto en Google Docs antes de pasar a diseño, con comentarios en el documento.', equipo:'Editorial', activo:false}
 ];
 /* Equipos: cada edición tiene un acceso por equipo, con su propia clave (desde la v1.8) */
@@ -1313,17 +1314,15 @@ function route(){
     S.pais = null; S.equipo = null; $('chip-pais').hidden = true;
     show('v-adm', [['Admin']]); cargarAdmin(false); return;
   }
-  if(p === 'comercial-gam'){
-    S.pais = null; S.equipo = null; $('chip-pais').hidden = true;
-    show('v-gam', [['Campañas programáticas']]); renderGAM(); return;
-  }
+  if(p === 'comercial-gam'){ location.replace('#/mx/gam'); return; }
   const P = PAISES[p];
   if(!P || !P.activo) return show('v-404', []);
   // #/<país> = equipos · #/<país>/<equipo> = herramientas del equipo · #/<país>/<herramienta> = herramienta (rutas de siempre)
   const t0 = TOOLS.find(x => x.id === tool);
   const eq = EQUIPOS[tool] ? tool : (t0 ? eqDe(t0) : null);
   if(tool && !eq) return show('v-404', []);
-  if(eq && !keyOf(p, eq)){ S.pendingRoute = location.hash; openKey(p, eq); if(!S.pais) { renderHome(); show('v-home', []); } return; }
+  const sinClaveEq = tool === 'gam' || (tool === 'comercial');   // GAM tiene su propia clave (Carlos, Operación, Admin)
+  if(eq && !sinClaveEq && !keyOf(p, eq)){ S.pendingRoute = location.hash; openKey(p, eq); if(!S.pais) { renderHome(); show('v-home', []); } return; }
   S.pais = p; S.equipo = eq;
   if(S._draftFor !== p){ S._draftFor = p; loadDraft(); }
   $('chip-pais').hidden = !eq; $('chip-txt').textContent = P.edicion + (eq ? ' · ' + EQUIPOS[eq].nombre : '');
@@ -1336,6 +1335,7 @@ function route(){
   if(tool === 'checker'){ renderCK(); return show('v-ck', [cP, cE, ['Checker editorial']]); }
   if(tool === 'social-media'){ renderSM(); return show('v-sm', [cP, cE, ['Reporte semanal de redes']]); }
   if(tool === 'presentacion-semanal'){ renderPS(); return show('v-ps', [cP, cE, ['Presentación semanal de redes']]); }
+  if(tool === 'gam'){ renderGAM(p); return show('v-gam', [cP, cE, ['GAM']]); }
   if(tool === 'buscador-campanas'){ renderBC(); return show('v-bc', [cP, cE, ['Buscador de campañas']]); }
   show('v-404', []);
 }
@@ -1369,16 +1369,20 @@ async function gmApi(accion, extra){
   return j;
 }
 
-function renderGAM(){
+const GM_PAIS = {mx:'MX', co:'CO', pe:'PE', cl:'CL', rd:'RD', ca:'CAM'};
+function renderGAM(p){
   const opts = Object.entries(GM_ED).map(([k,n]) => '<option value="'+k+'">'+esc(n)+'</option>').join('');
   if(!$('gm-ed').options.length){
-    $('gm-ed').innerHTML = '<option value="">Elegí la edición…</option>' + opts;
+    $('gm-ed').innerHTML = opts;
     $('gm-led').innerHTML = $('gm-ced').innerHTML = '<option value="TODAS">Todas las ediciones</option>' + opts;
     const min = gmMinInicio(); $('gm-ini').min = $('gm-fin').min = min;
     $('gm-ini-hint').textContent = 'El inicio tiene que ser desde el ' + gmF(min) + ' (2 días hábiles de anticipación).';
     if(!GM.lineas.length) gmAddLinea(true);
     const n = localStorage.getItem('th_gam_nom'), m = localStorage.getItem('th_gam_mail'); if(n) $('gm-nom').value = n; if(m) $('gm-mail').value = m;
   }
+  const ed = GM_PAIS[p] || 'MX';
+  $('gm-eyebrow').textContent = GM_ED[ed] + ' · Comercial · Google Ad Manager';
+  if(GM.ed !== ed){ GM.ed = ed; GM.sel = ''; $('gm-ed').value = ed; $('gm-led').value = $('gm-ced').value = ed; GM.lineas = []; gmAddLinea(true); $('gm-res').hidden = true; $('gm-det').hidden = $('gm-cdet').hidden = true; if(gmKey()) gmCatalogo(); }
   if(gmKey() && !GM.rol){ gmPintar(); gmVerificar(); } else gmPintar();
 }
 function gmMinInicio(){ const d = new Date(); let n = 0; while(n < 2){ d.setDate(d.getDate()+1); if(d.getDay() % 6 !== 0) n++; } return d.toISOString().slice(0,10); }
@@ -1395,14 +1399,14 @@ function gmPintar(){
   gmTab(tabs.includes(GM.tab) ? GM.tab : tabs[0]);
 }
 async function gmVerificar(){
-  try { const j = await gmApi('verificar'); GM.rol = j.rol; GM.rolNombre = j.rolNombre; gmPintar(); }
+  try { const j = await gmApi('verificar'); GM.rol = j.rol; GM.rolNombre = j.rolNombre; gmPintar(); if(!GM.cat) gmCatalogo(); }
   catch(e){ $('gm-lmsg').innerHTML = '<div class="gm-er">'+esc(e.message)+'</div>'; gmPintar(); }
 }
 async function gmEntrar(){
   const k = $('gm-clave').value.trim(); if(!k) return;
   $('gm-lbtn').disabled = true; $('gm-lmsg').innerHTML = '';
   localStorage.setItem('th_key_gam', k);
-  try { const j = await gmApi('verificar'); GM.rol = j.rol; GM.rolNombre = j.rolNombre; $('gm-clave').value = ''; gmPintar(); }
+  try { const j = await gmApi('verificar'); GM.rol = j.rol; GM.rolNombre = j.rolNombre; $('gm-clave').value = ''; gmPintar(); gmCatalogo(); }
   catch(e){ localStorage.removeItem('th_key_gam'); $('gm-lmsg').innerHTML = '<div class="gm-er">'+esc(/ya no es válida/.test(e.message) ? 'Clave no válida.' : e.message)+'</div>'; }
   $('gm-lbtn').disabled = false;
 }
@@ -1568,8 +1572,7 @@ function renderHome(){
     '<span class="tag '+(P.activo?'live':'')+'">'+(P.activo?'Disponible':'Próximamente')+'</span>'+
     '<span class="code">'+P.code+'</span><span class="name">'+esc(P.nombre)+'</span>'+
     '<span class="meta">'+(P.activo?(n => n + (n === 1 ? ' herramienta activa' : ' herramientas activas'))(TOOLS.filter(t=>toolOn(k,t)).length):'En preparación')+'</span></button>').join('') +
-    '<button class="pais pais-admin" onclick="location.hash=\'#/admin\'"><span class="tag gold">Restringido</span><span class="code">AD</span><span class="name">Admin</span><span class="meta">Uso de las herramientas y memoria de cada edición</span></button>' +
-    '<button class="pais pais-admin" onclick="location.hash=\'#/comercial-gam\'"><span class="tag gold">Regional</span><span class="code">AM</span><span class="name">Campañas programáticas</span><span class="meta">Ad Manager · carga, aprobación y control</span></button>';
+    '<button class="pais pais-admin" onclick="location.hash=\'#/admin\'"><span class="tag gold">Restringido</span><span class="code">AD</span><span class="name">Admin</span><span class="meta">Uso de las herramientas y memoria de cada edición</span></button>';
 }
 function renderMatriz(){
   const ps = Object.entries(PAISES);
