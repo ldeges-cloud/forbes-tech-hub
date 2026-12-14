@@ -9,6 +9,17 @@ on:
     - cron: '7,37 14-23 * * 1-5'
     - cron: '7,37 0-1 * * 2-6'
   workflow_dispatch:
+    inputs:
+      pedido:
+        description: 'Prueba: ID de un pedido en vivo (vacío = corrida normal)'
+        required: false
+      solicitud:
+        description: 'Prueba: solicitud del Hub donde se registra (una campaña de prueba)'
+        required: false
+      edicion:
+        description: 'Prueba: edición del pedido (MX, CO, PE, CL, CAM, RD)'
+        required: false
+        default: MX
 
 concurrency:
   group: testigos
@@ -24,11 +35,14 @@ jobs:
     env:
       TESTIGOS_CLAVE: ${{ secrets.TESTIGOS_CLAVE }}
       N8N_TESTIGOS: https://forbesmexico.app.n8n.cloud/webhook/techhub-testigos
+      TESTIGOS_PEDIDO: ${{ inputs.pedido }}
+      TESTIGOS_SOLICITUD: ${{ inputs.solicitud }}
+      TESTIGOS_EDICION: ${{ inputs.edicion }}
     steps:
       - name: ¿Hay campañas pendientes?
         id: hay
         run: |
-          n=$(curl -s -m 120 -X POST "$N8N_TESTIGOS" -H 'Content-Type: application/json' -H "x-testigos-clave: $TESTIGOS_CLAVE" -d '{"accion":"pendientes"}' | jq '.trabajos | length' 2>/dev/null || echo 0)
+          n=$(curl -s -m 120 -X POST "$N8N_TESTIGOS" -H 'Content-Type: application/json' -H "x-testigos-clave: $TESTIGOS_CLAVE" -d "$(jq -nc --arg p "$TESTIGOS_PEDIDO" --arg s "$TESTIGOS_SOLICITUD" --arg e "${TESTIGOS_EDICION:-MX}" 'if $p == "" then {accion:"pendientes"} else {accion:"pendientes", prueba:{orderId:$p, solicitudId:$s, edicion:$e}} end')" | jq '.trabajos | length' 2>/dev/null || echo 0)
           echo "Campañas pendientes: ${n:-0}"
           echo "n=${n:-0}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4

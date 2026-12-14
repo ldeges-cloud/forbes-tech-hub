@@ -100,7 +100,7 @@ async function capturarLinea(sitio, paginas, linea) {
 }
 
 try {
-  const { trabajos = [] } = LOCAL ? JSON.parse(readFileSync(LOCAL, 'utf8')) : await n8n({ accion: 'pendientes' });
+  const { trabajos = [] } = LOCAL ? JSON.parse(readFileSync(LOCAL, 'utf8')) : await n8n(process.env.TESTIGOS_PEDIDO ? { accion: 'pendientes', prueba: { orderId: process.env.TESTIGOS_PEDIDO, solicitudId: process.env.TESTIGOS_SOLICITUD, edicion: process.env.TESTIGOS_EDICION || 'MX' } } : { accion: 'pendientes' });
   console.log('Campañas con testigos pendientes:', trabajos.length);
   for (const t of trabajos) {
     const paginas = [...(await notas(t.sitio)), t.sitio];
