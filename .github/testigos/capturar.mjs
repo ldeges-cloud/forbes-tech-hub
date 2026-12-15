@@ -78,11 +78,21 @@ async function capturarLinea(sitio, paginas, linea) {
         await recorrer(p);
         const ss = await slots(p);
         log(d.id, 'espacios', ss.length, ss.map((x) => x.lineItemId).join(','));
-        const mio = ss.find((s) => s.lineItemId === String(linea.lineItemId) && s.w > 0 && s.h > 0) || ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
+        // Primero la creatividad exacta (una línea puede tener varias piezas en distintos espacios); si no, cualquier espacio de la línea
+        const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0) || ss.find((s) => s.lineItemId === String(linea.lineItemId) && s.w > 0 && s.h > 0);
         if (mio) {
           await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), mio.div);
           await esperar(6500);
           const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
+          // Medida real de la pieza ya cargada (el iframe del aviso), no la del espacio reservado antes de que cargara
+          const real = await p.evaluate((id) => {
+            const el = document.getElementById(id); if (!el) return null;
+            const f = el.querySelector('iframe'); const r = (f || el).getBoundingClientRect();
+            const s = window.googletag.pubads().getSlots().find((x) => x.getSlotElementId() === id);
+            const i = (s && s.getResponseInformation()) || {};
+            return { w: Math.round(Number(f && f.getAttribute('width')) || r.width), h: Math.round(Number(f && f.getAttribute('height')) || r.height), creativeId: String(i.creativeId || '') };
+          }, mio.div).catch(() => null);
+          if (real && real.w > 0 && real.h > 0) { mio.w = real.w; mio.h = real.h; }
           const img = await p.screenshot({ type: 'jpeg', quality: 80 });
           const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
           const otros = ss.filter((s) => s.div !== mio.div && s.advertiserId && s.advertiserId !== '0' && s.lineItemId !== String(linea.lineItemId))
