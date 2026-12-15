@@ -78,6 +78,7 @@ async function limpiar(p) {
       const st = getComputedStyle(e);
       if (/blur/.test(st.filter)) e.style.setProperty('filter', 'none', 'important');
       if (/blur/.test(st.backdropFilter || '') || /blur/.test(st.webkitBackdropFilter || '')) e.style.setProperty('display', 'none', 'important');
+      if ((e.tagName === 'BUTTON' || e.tagName === 'A' || e.getAttribute('role') === 'button') && MURO.test(e.textContent || '') && (e.textContent || '').length < 80) e.style.setProperty('display', 'none', 'important');
       if (e.tagName !== 'BODY' && e.tagName !== 'HTML' && (st.position === 'fixed' || st.position === 'absolute' || st.position === 'sticky') && MURO.test(e.textContent || '') && (e.textContent || '').length < 400) e.style.setProperty('display', 'none', 'important');
     }
   }).catch(() => {});
@@ -87,7 +88,7 @@ async function limpiar(p) {
 async function capturarLineaDispositivo(paginas, piezas, d) {
   const out = [], hechas = new Set();
   const lineItemId = String(piezas[0].lineItemId);
-  const INTENTOS = 8; // la línea forzada no sale en todas las cargas: se reintenta rotando la home y las notas
+  const INTENTOS = 12; // la línea forzada no sale en todas las cargas: se reintenta rotando la home y las notas
   for (let k = 0; k < INTENTOS; k++) {
     const pag = paginas[k % paginas.length];
     if (hechas.size >= piezas.length) break;
