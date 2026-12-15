@@ -64,68 +64,68 @@ async function recorrer(p) {
   await esperar(2500);
 }
 
-async function capturarLinea(sitio, paginas, linea) {
-  const query = new URL(linea.preview).search; // ?google_preview=…&iu=…&gdfp_req=1&lineItemId=…&creativeId=…
-  return Promise.all(DISPOSITIVOS.map(async (d) => {
-    let hecho = null;
-    for (const pag of paginas) {
-      let ctx;
-      try {
-        ctx = await (await abrir()).newContext(d.ctx);
-        const p = await ctx.newPage();
-        await p.route(/fundingchoicesmessages\.google\.com|fundingchoices/, (r) => r.abort()).catch(() => {});
-        log(d.id, 'abro', pag);
-        await p.goto(pag + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await p.waitForFunction(() => window.googletag && window.googletag.pubadsReady, null, { timeout: 30000 }).catch(() => {});
-        await esperar(5000);
-        await recorrer(p);
-        const ss = await slots(p);
-        log(d.id, 'espacios', ss.length, ss.map((x) => x.lineItemId).join(','));
-        // Primero la creatividad exacta (una línea puede tener varias piezas en distintos espacios); si no, cualquier espacio de la línea
-        // Solo la creatividad exacta: si otra pieza de la misma línea ocupa el espacio, no sirve como testigo de esta
-        const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
-        { const nuestros = ss.filter((x) => x.lineItemId === String(linea.lineItemId)); if (nuestros.length) { motivo('espacios de la línea'); if (nuestros.some((x) => x.creativeId === String(linea.creativeId))) motivo('coincide creativeId'); if (nuestros.some((x) => x.saCreativeId === String(linea.creativeId))) motivo('coincide sourceAgnostic'); if (nuestros.some((x) => !x.creativeId)) motivo('creativeId vacío'); } }
-        if (!mio) motivo(ss.some((x) => x.lineItemId === String(linea.lineItemId)) ? 'salió otra pieza de la línea' : 'la línea no salió');
-        if (mio) {
-          // Congela la rotación de avisos del sitio (si no, el espacio puede cambiar de anunciante mientras esperamos)
-          await p.evaluate(() => { try { const pa = window.googletag.pubads(); pa.refresh = () => {}; } catch (e) {} });
-          // Saca capas que tapan: Offerwall/mensajes, difuminados y bloqueo del scroll
-          await p.addStyleTag({ content: '.fc-ab-root,.fc-message-root,.fc-dialog-overlay,.fc-monetization-dialog-container,.fc-consent-root{display:none!important}html,body{overflow:auto!important}' }).catch(() => {});
-          await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), mio.div);
-          await esperar(6500);
-          const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
-          // Medida real de la pieza ya cargada (el iframe del aviso), no la del espacio reservado antes de que cargara
-          const real = await p.evaluate((id) => {
-            const el = document.getElementById(id); if (!el) return null;
-            const f = el.querySelector('iframe'); const r = (f || el).getBoundingClientRect();
-            const s = window.googletag.pubads().getSlots().find((x) => x.getSlotElementId() === id);
-            const i = (s && s.getResponseInformation()) || {};
-            const vh = window.innerHeight, vw = window.innerWidth;
-            const cx = Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(vh - 1, Math.max(0, r.top + r.height / 2));
-            const arriba = document.elementFromPoint(cx, cy);
-            const visible = r.width > 0 && r.top >= -5 && r.bottom <= vh + 5 && !!arriba && (el.contains(arriba) || arriba === f);
-            let borroso = false; for (let x = el; x && x !== document.body; x = x.parentElement) { const st = getComputedStyle(x); if (/blur/.test(st.filter) || Number(st.opacity) < 0.5) borroso = true; }
-            return { w: Math.round(Number(f && f.getAttribute('width')) || r.width), h: Math.round(Number(f && f.getAttribute('height')) || r.height), creativeId: String(i.creativeId || ''), visible, borroso };
-          }, mio.div).catch(() => null);
-          // Solo vale si la pieza que se ve es la pedida, entera en pantalla, sin nada encima ni difuminada
-          if (!real || real.creativeId !== String(linea.creativeId) || !real.visible || real.borroso) {
-            motivo(!real ? 'sin datos' : real.creativeId !== String(linea.creativeId) ? 'cambió la pieza' : !real.visible ? 'tapada o fuera de pantalla' : 'borrosa');
-            log(d.id, 'descarto', real ? [real.creativeId === String(linea.creativeId) ? 'misma pieza' : 'otra pieza', real.visible ? 'visible' : 'tapada', real.borroso ? 'borrosa' : ''].join(' ') : 'sin datos');
-            throw new Error('pieza no visible');
-          }
-          mio.w = real.w; mio.h = real.h;
-          const img = await p.screenshot({ type: 'jpeg', quality: 80 });
-          const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
-          const otros = ss.filter((s) => s.div !== mio.div && s.advertiserId && s.advertiserId !== '0' && s.lineItemId !== String(linea.lineItemId))
-            .map((s) => ({ advertiserId: s.advertiserId, lineItemId: s.lineItemId, adUnit: s.adUnit, enPantalla: s.h > 0 && s.top < vy + vh && s.top + s.h > vy }));
-          hecho = { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, pagina: pag, adUnit: mio.adUnit, ancho: mio.w, alto: mio.h, imgW: vs.width * dpr, imgH: vs.height * dpr, img: img.toString('base64'), otros, encontrado: true };
-        }
-      } catch (e) { log(d.id, 'falló', String(e.message || e).slice(0, 120)); }
-      if (ctx) await ctx.close().catch(() => {});
-      if (hecho) break;
-    }
-    return hecho || { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, encontrado: false };
-  }));
+// La vista previa de Ad Manager fuerza la LÍNEA, pero cada espacio elige la creatividad que entra por tamaño:
+// no se puede pedir una pieza puntual. Por eso, por línea y dispositivo, se recorren las páginas y se fotografía
+// cada pieza de la línea que de verdad aparece (con su ID y su tamaño reales). Las que no aparecen quedan como faltantes.
+async function capturarLineaDispositivo(paginas, piezas, d) {
+  const out = [], hechas = new Set();
+  const lineItemId = String(piezas[0].lineItemId);
+  for (const pag of paginas) {
+    if (hechas.size >= piezas.length) break;
+    const pedida = piezas.find((x) => !hechas.has(String(x.creativeId))) || piezas[0];
+    let ctx;
+    try {
+      ctx = await (await abrir()).newContext(d.ctx);
+      const p = await ctx.newPage();
+      await p.route(/fundingchoicesmessages\.google\.com|fundingchoices/, (r) => r.abort()).catch(() => {});
+      await p.goto(pag + new URL(pedida.preview).search, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await p.waitForFunction(() => window.googletag && window.googletag.pubadsReady, null, { timeout: 30000 }).catch(() => {});
+      await esperar(5000);
+      await recorrer(p);
+      // Congela la rotación de avisos y saca capas que tapan (Offerwall, bloqueo del scroll)
+      await p.evaluate(() => { try { window.googletag.pubads().refresh = () => {}; } catch (e) {} });
+      await p.addStyleTag({ content: '.fc-ab-root,.fc-message-root,.fc-dialog-overlay,.fc-monetization-dialog-container,.fc-consent-root{display:none!important}html,body{overflow:auto!important}' }).catch(() => {});
+      const ss = await slots(p);
+      const nuestros = ss.filter((x) => x.lineItemId === lineItemId && x.creativeId && x.w > 0 && x.h > 0);
+      if (!nuestros.length) motivo('la línea no salió');
+      for (const mio of nuestros) {
+        if (hechas.has(mio.creativeId)) continue;
+        await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), mio.div);
+        await esperar(4500);
+        const real = await p.evaluate((id) => {
+          const el = document.getElementById(id); if (!el) return null;
+          const f = el.querySelector('iframe'); const r = (f || el).getBoundingClientRect();
+          const s = window.googletag.pubads().getSlots().find((x) => x.getSlotElementId() === id);
+          const i = (s && s.getResponseInformation()) || {};
+          const vh = window.innerHeight, vw = window.innerWidth;
+          const arriba = document.elementFromPoint(Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), Math.min(vh - 1, Math.max(0, r.top + r.height / 2)));
+          const visible = r.width > 0 && r.top >= -5 && r.bottom <= vh + 5 && !!arriba && (el.contains(arriba) || arriba === f);
+          let borroso = false; for (let x = el; x && x !== document.body; x = x.parentElement) { const st = getComputedStyle(x); if (/blur/.test(st.filter) || Number(st.opacity) < 0.5) borroso = true; }
+          return { w: Math.round(Number(f && f.getAttribute('width')) || r.width), h: Math.round(Number(f && f.getAttribute('height')) || r.height), creativeId: String(i.creativeId || ''), lineItemId: String(i.lineItemId || ''), visible, borroso };
+        }, mio.div).catch(() => null);
+        if (!real || real.lineItemId !== lineItemId || real.creativeId !== mio.creativeId) { motivo('cambió la pieza'); continue; }
+        if (!real.visible) { motivo('tapada o fuera de pantalla'); continue; }
+        if (real.borroso) { motivo('borrosa'); continue; }
+        const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
+        const img = await p.screenshot({ type: 'jpeg', quality: 80 });
+        const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
+        const otros = ss.filter((s) => s.div !== mio.div && s.advertiserId && s.advertiserId !== '0' && s.lineItemId !== lineItemId)
+          .map((s) => ({ advertiserId: s.advertiserId, lineItemId: s.lineItemId, adUnit: s.adUnit, enPantalla: s.h > 0 && s.top < vy + vh && s.top + s.h > vy }));
+        hechas.add(mio.creativeId);
+        out.push({ lineItemId, creativeId: mio.creativeId, dispositivo: d.id, pagina: pag, adUnit: mio.adUnit, ancho: real.w, alto: real.h, imgW: vs.width * dpr, imgH: vs.height * dpr, img: img.toString('base64'), otros, encontrado: true });
+      }
+    } catch (e) { motivo('error de página'); log(d.id, 'falló', String(e.message || e).slice(0, 120)); }
+    if (ctx) await ctx.close().catch(() => {});
+  }
+  return out;
+}
+
+async function capturarLinea(paginas, piezas) {
+  const porDisp = await Promise.all(DISPOSITIVOS.map((d) => capturarLineaDispositivo(paginas, piezas, d)));
+  const out = porDisp.flat();
+  // Faltantes: creatividades pedidas que no aparecieron en ninguna pantalla
+  for (const x of piezas) if (!out.some((c) => c.creativeId === String(x.creativeId))) out.push({ lineItemId: String(x.lineItemId), creativeId: String(x.creativeId), dispositivo: 'la creatividad ' + x.creativeId, encontrado: false });
+  return out;
 }
 
 try {
@@ -134,9 +134,10 @@ try {
   for (const t of trabajos) {
     const paginas = [t.sitio, ...(await notas(t.sitio)).slice(0, 2)];
     const capturas = [];
-    const ls = t.lineas || [];
-    for (let i = 0; i < ls.length; i += 2) (await Promise.all(ls.slice(i, i + 2).map((l) => capturarLinea(t.sitio, paginas, l)))).forEach((r) => capturas.push(...r));
-    console.log('Capturas:', capturas.filter((c) => c.encontrado).length, 'de', capturas.length, '· descartes:', JSON.stringify(MOTIVOS));
+    const porLinea = {};
+    (t.lineas || []).forEach((l) => (porLinea[l.lineItemId] = porLinea[l.lineItemId] || []).push(l));
+    for (const piezas of Object.values(porLinea)) capturas.push(...(await capturarLinea(paginas, piezas)));
+    console.log('Piezas con captura:', new Set(capturas.filter((c) => c.encontrado).map((c) => c.creativeId)).size, 'de', (t.lineas || []).length, '· capturas:', capturas.filter((c) => c.encontrado).length, '· descartes:', JSON.stringify(MOTIVOS));
     if (LOCAL && !process.env.TESTIGOS_ENVIAR) {
       mkdirSync('salida', { recursive: true });
       capturas.forEach((c, i) => { if (c.img) writeFileSync(`salida/${i}-${c.dispositivo}.jpg`, Buffer.from(c.img, 'base64')); });
