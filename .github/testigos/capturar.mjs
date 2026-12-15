@@ -67,6 +67,23 @@ async function recorrer(p) {
 // La vista previa de Ad Manager fuerza la LÍNEA, pero cada espacio elige la creatividad que entra por tamaño:
 // no se puede pedir una pieza puntual. Por eso, por línea y dispositivo, se recorren las páginas y se fotografía
 // cada pieza de la línea que de verdad aparece (con su ID y su tamaño reales). Las que no aparecen quedan como faltantes.
+// Antes de la foto: saca difuminados y carteles tipo «View ad to continue» (muro de anuncios que el sitio muestra a visitas de afuera)
+async function limpiar(p) {
+  await p.evaluate(() => {
+    const todos = [];
+    const juntar = (raiz) => raiz.querySelectorAll('*').forEach((e) => { todos.push(e); if (e.shadowRoot) juntar(e.shadowRoot); });
+    juntar(document);
+    const MURO = /view ad to continue|ver (un )?anuncio para continuar|watch an ad|continue reading/i;
+    for (const e of todos) {
+      const st = getComputedStyle(e);
+      if (/blur/.test(st.filter)) e.style.setProperty('filter', 'none', 'important');
+      if (/blur/.test(st.backdropFilter || '') || /blur/.test(st.webkitBackdropFilter || '')) e.style.setProperty('display', 'none', 'important');
+      if (e.tagName !== 'BODY' && e.tagName !== 'HTML' && (st.position === 'fixed' || st.position === 'absolute' || st.position === 'sticky') && MURO.test(e.textContent || '') && (e.textContent || '').length < 400) e.style.setProperty('display', 'none', 'important');
+    }
+  }).catch(() => {});
+  await esperar(300);
+}
+
 async function capturarLineaDispositivo(paginas, piezas, d) {
   const out = [], hechas = new Set();
   const lineItemId = String(piezas[0].lineItemId);
@@ -108,6 +125,7 @@ async function capturarLineaDispositivo(paginas, piezas, d) {
         if (!real || real.lineItemId !== lineItemId || real.creativeId !== mio.creativeId) { motivo('cambió la pieza'); continue; }
         if (!real.visible) { motivo('tapada o fuera de pantalla'); continue; }
         if (real.borroso) { motivo('borrosa'); continue; }
+        await limpiar(p);
         const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
         const img = await p.screenshot({ type: 'jpeg', quality: 80 });
         const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
