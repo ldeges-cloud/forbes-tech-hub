@@ -10,6 +10,8 @@ const CLAVE = process.env.TESTIGOS_CLAVE || '';
 const LOCAL = process.env.TESTIGOS_LOCAL || ''; // archivo de trabajos para probar sin n8n
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const DEBUG = !!process.env.TESTIGOS_DEBUG; // solo local: en Actions no se loguean URLs
+const MOTIVOS = {}; // conteo de descartes, sin datos de clientes (el repo es público)
+const motivo = (m) => { MOTIVOS[m] = (MOTIVOS[m] || 0) + 1; };
 const log = (...a) => { if (DEBUG) console.log(new Date().toISOString().slice(11, 19), ...a); };
 let browser;
 const abrir = async () => { if (!browser || !browser.isConnected()) browser = await chromium.launch(process.env.CHROME_CANAL ? { channel: process.env.CHROME_CANAL } : {}); return browser; };
@@ -82,6 +84,7 @@ async function capturarLinea(sitio, paginas, linea) {
         // Primero la creatividad exacta (una línea puede tener varias piezas en distintos espacios); si no, cualquier espacio de la línea
         // Solo la creatividad exacta: si otra pieza de la misma línea ocupa el espacio, no sirve como testigo de esta
         const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
+        if (!mio) motivo(ss.some((x) => x.lineItemId === String(linea.lineItemId)) ? 'salió otra pieza de la línea' : 'la línea no salió');
         if (mio) {
           // Congela la rotación de avisos del sitio (si no, el espacio puede cambiar de anunciante mientras esperamos)
           await p.evaluate(() => { try { const pa = window.googletag.pubads(); pa.refresh = () => {}; } catch (e) {} });
@@ -105,6 +108,7 @@ async function capturarLinea(sitio, paginas, linea) {
           }, mio.div).catch(() => null);
           // Solo vale si la pieza que se ve es la pedida, entera en pantalla, sin nada encima ni difuminada
           if (!real || real.creativeId !== String(linea.creativeId) || !real.visible || real.borroso) {
+            motivo(!real ? 'sin datos' : real.creativeId !== String(linea.creativeId) ? 'cambió la pieza' : !real.visible ? 'tapada o fuera de pantalla' : 'borrosa');
             log(d.id, 'descarto', real ? [real.creativeId === String(linea.creativeId) ? 'misma pieza' : 'otra pieza', real.visible ? 'visible' : 'tapada', real.borroso ? 'borrosa' : ''].join(' ') : 'sin datos');
             throw new Error('pieza no visible');
           }
@@ -131,7 +135,7 @@ try {
     const capturas = [];
     const ls = t.lineas || [];
     for (let i = 0; i < ls.length; i += 2) (await Promise.all(ls.slice(i, i + 2).map((l) => capturarLinea(t.sitio, paginas, l)))).forEach((r) => capturas.push(...r));
-    console.log('Capturas:', capturas.filter((c) => c.encontrado).length, 'de', capturas.length);
+    console.log('Capturas:', capturas.filter((c) => c.encontrado).length, 'de', capturas.length, '· descartes:', JSON.stringify(MOTIVOS));
     if (LOCAL && !process.env.TESTIGOS_ENVIAR) {
       mkdirSync('salida', { recursive: true });
       capturas.forEach((c, i) => { if (c.img) writeFileSync(`salida/${i}-${c.dispositivo}.jpg`, Buffer.from(c.img, 'base64')); });
