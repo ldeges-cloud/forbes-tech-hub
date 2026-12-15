@@ -63,9 +63,8 @@ async function recorrer(p) {
 }
 
 async function capturarLinea(sitio, paginas, linea) {
-  const out = [];
   const query = new URL(linea.preview).search; // ?google_preview=…&iu=…&gdfp_req=1&lineItemId=…&creativeId=…
-  for (const d of DISPOSITIVOS) {
+  return Promise.all(DISPOSITIVOS.map(async (d) => {
     let hecho = null;
     for (const pag of paginas) {
       let ctx;
@@ -94,18 +93,18 @@ async function capturarLinea(sitio, paginas, linea) {
       if (ctx) await ctx.close().catch(() => {});
       if (hecho) break;
     }
-    out.push(hecho || { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, encontrado: false });
-  }
-  return out;
+    return hecho || { lineItemId: String(linea.lineItemId), creativeId: String(linea.creativeId), dispositivo: d.id, encontrado: false };
+  }));
 }
 
 try {
   const { trabajos = [] } = LOCAL ? JSON.parse(readFileSync(LOCAL, 'utf8')) : await n8n(process.env.TESTIGOS_PEDIDO ? { accion: 'pendientes', prueba: { orderId: process.env.TESTIGOS_PEDIDO, solicitudId: process.env.TESTIGOS_SOLICITUD, edicion: process.env.TESTIGOS_EDICION || 'MX' } } : { accion: 'pendientes' });
   console.log('Campañas con testigos pendientes:', trabajos.length);
   for (const t of trabajos) {
-    const paginas = [...(await notas(t.sitio)), t.sitio];
+    const paginas = [t.sitio, ...(await notas(t.sitio)).slice(0, 2)];
     const capturas = [];
-    for (const l of t.lineas || []) capturas.push(...(await capturarLinea(t.sitio, paginas, l)));
+    const ls = t.lineas || [];
+    for (let i = 0; i < ls.length; i += 2) (await Promise.all(ls.slice(i, i + 2).map((l) => capturarLinea(t.sitio, paginas, l)))).forEach((r) => capturas.push(...r));
     console.log('Capturas:', capturas.filter((c) => c.encontrado).length, 'de', capturas.length);
     if (LOCAL && !process.env.TESTIGOS_ENVIAR) {
       mkdirSync('salida', { recursive: true });
