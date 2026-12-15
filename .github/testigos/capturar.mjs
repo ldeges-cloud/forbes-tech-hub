@@ -71,6 +71,7 @@ async function capturarLinea(sitio, paginas, linea) {
       try {
         ctx = await (await abrir()).newContext(d.ctx);
         const p = await ctx.newPage();
+        await p.route(/fundingchoicesmessages\.google\.com|fundingchoices/, (r) => r.abort()).catch(() => {});
         log(d.id, 'abro', pag);
         await p.goto(pag + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await p.waitForFunction(() => window.googletag && window.googletag.pubadsReady, null, { timeout: 30000 }).catch(() => {});
@@ -79,8 +80,13 @@ async function capturarLinea(sitio, paginas, linea) {
         const ss = await slots(p);
         log(d.id, 'espacios', ss.length, ss.map((x) => x.lineItemId).join(','));
         // Primero la creatividad exacta (una línea puede tener varias piezas en distintos espacios); si no, cualquier espacio de la línea
-        const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0) || ss.find((s) => s.lineItemId === String(linea.lineItemId) && s.w > 0 && s.h > 0);
+        // Solo la creatividad exacta: si otra pieza de la misma línea ocupa el espacio, no sirve como testigo de esta
+        const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
         if (mio) {
+          // Congela la rotación de avisos del sitio (si no, el espacio puede cambiar de anunciante mientras esperamos)
+          await p.evaluate(() => { try { const pa = window.googletag.pubads(); pa.refresh = () => {}; } catch (e) {} });
+          // Saca capas que tapan: Offerwall/mensajes, difuminados y bloqueo del scroll
+          await p.addStyleTag({ content: '.fc-ab-root,.fc-message-root,.fc-dialog-overlay,.fc-monetization-dialog-container,.fc-consent-root{display:none!important}html,body{overflow:auto!important}' }).catch(() => {});
           await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), mio.div);
           await esperar(6500);
           const vy = await p.evaluate(() => window.scrollY), vh = await p.evaluate(() => window.innerHeight);
@@ -90,9 +96,19 @@ async function capturarLinea(sitio, paginas, linea) {
             const f = el.querySelector('iframe'); const r = (f || el).getBoundingClientRect();
             const s = window.googletag.pubads().getSlots().find((x) => x.getSlotElementId() === id);
             const i = (s && s.getResponseInformation()) || {};
-            return { w: Math.round(Number(f && f.getAttribute('width')) || r.width), h: Math.round(Number(f && f.getAttribute('height')) || r.height), creativeId: String(i.creativeId || '') };
+            const vh = window.innerHeight, vw = window.innerWidth;
+            const cx = Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(vh - 1, Math.max(0, r.top + r.height / 2));
+            const arriba = document.elementFromPoint(cx, cy);
+            const visible = r.width > 0 && r.top >= -5 && r.bottom <= vh + 5 && !!arriba && (el.contains(arriba) || arriba === f);
+            let borroso = false; for (let x = el; x && x !== document.body; x = x.parentElement) { const st = getComputedStyle(x); if (/blur/.test(st.filter) || Number(st.opacity) < 0.5) borroso = true; }
+            return { w: Math.round(Number(f && f.getAttribute('width')) || r.width), h: Math.round(Number(f && f.getAttribute('height')) || r.height), creativeId: String(i.creativeId || ''), visible, borroso };
           }, mio.div).catch(() => null);
-          if (real && real.w > 0 && real.h > 0) { mio.w = real.w; mio.h = real.h; }
+          // Solo vale si la pieza que se ve es la pedida, entera en pantalla, sin nada encima ni difuminada
+          if (!real || real.creativeId !== String(linea.creativeId) || !real.visible || real.borroso) {
+            log(d.id, 'descarto', real ? [real.creativeId === String(linea.creativeId) ? 'misma pieza' : 'otra pieza', real.visible ? 'visible' : 'tapada', real.borroso ? 'borrosa' : ''].join(' ') : 'sin datos');
+            throw new Error('pieza no visible');
+          }
+          mio.w = real.w; mio.h = real.h;
           const img = await p.screenshot({ type: 'jpeg', quality: 80 });
           const vs = p.viewportSize(), dpr = d.ctx.deviceScaleFactor || 1;
           const otros = ss.filter((s) => s.div !== mio.div && s.advertiserId && s.advertiserId !== '0' && s.lineItemId !== String(linea.lineItemId))
