@@ -52,7 +52,7 @@ async function slots(p) {
       const i = s.getResponseInformation() || {};
       const el = document.getElementById(s.getSlotElementId());
       const r = el ? el.getBoundingClientRect() : { width: 0, height: 0, top: 0 };
-      return { div: s.getSlotElementId(), adUnit: s.getAdUnitPath(), advertiserId: String(i.advertiserId || ''), lineItemId: String(i.lineItemId || ''), creativeId: String(i.creativeId || ''), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top + window.scrollY) };
+      return { div: s.getSlotElementId(), adUnit: s.getAdUnitPath(), advertiserId: String(i.advertiserId || ''), lineItemId: String(i.lineItemId || ''), creativeId: String(i.creativeId || ''), saCreativeId: String(i.sourceAgnosticCreativeId || ''), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top + window.scrollY) };
     });
   });
 }
@@ -84,6 +84,7 @@ async function capturarLinea(sitio, paginas, linea) {
         // Primero la creatividad exacta (una línea puede tener varias piezas en distintos espacios); si no, cualquier espacio de la línea
         // Solo la creatividad exacta: si otra pieza de la misma línea ocupa el espacio, no sirve como testigo de esta
         const mio = ss.find((s) => s.creativeId === String(linea.creativeId) && s.w > 0 && s.h > 0);
+        { const nuestros = ss.filter((x) => x.lineItemId === String(linea.lineItemId)); if (nuestros.length) { motivo('espacios de la línea'); if (nuestros.some((x) => x.creativeId === String(linea.creativeId))) motivo('coincide creativeId'); if (nuestros.some((x) => x.saCreativeId === String(linea.creativeId))) motivo('coincide sourceAgnostic'); if (nuestros.some((x) => !x.creativeId)) motivo('creativeId vacío'); } }
         if (!mio) motivo(ss.some((x) => x.lineItemId === String(linea.lineItemId)) ? 'salió otra pieza de la línea' : 'la línea no salió');
         if (mio) {
           // Congela la rotación de avisos del sitio (si no, el espacio puede cambiar de anunciante mientras esperamos)
