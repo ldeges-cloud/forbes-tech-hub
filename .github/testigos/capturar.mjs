@@ -70,7 +70,9 @@ async function recorrer(p) {
 async function capturarLineaDispositivo(paginas, piezas, d) {
   const out = [], hechas = new Set();
   const lineItemId = String(piezas[0].lineItemId);
-  for (const pag of paginas) {
+  const INTENTOS = 8; // la línea forzada no sale en todas las cargas: se reintenta rotando la home y las notas
+  for (let k = 0; k < INTENTOS; k++) {
+    const pag = paginas[k % paginas.length];
     if (hechas.size >= piezas.length) break;
     const pedida = piezas.find((x) => !hechas.has(String(x.creativeId))) || piezas[0];
     let ctx;
