@@ -194,6 +194,9 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
 .stages li.done .b{background:var(--green);border-color:var(--green);color:#0A0A0A}
 .stages li .w{margin-left:auto;font-size:12px;color:var(--ink-4)}
 @keyframes spin{to{transform:rotate(360deg)}}
+.gm-carga{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid var(--line-2);border-radius:10px;font-size:14px;line-height:1.5}
+.gm-carga small{color:var(--ink-3)}
+.gm-spin{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--red);border-top-color:transparent;animation:spin .9s linear infinite}
 .bar{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:18px}
 .bar i{display:block;height:100%;width:0;background:var(--red);transition:width .8s ease}
 .elapsed{font-size:12px;color:var(--ink-4);margin-top:8px;display:flex;justify-content:space-between}
@@ -1422,9 +1425,14 @@ function renderGAM(p){
 function gmMinInicio(){ const d = new Date(); if(!($('gm-inm') && $('gm-inm').checked)) d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function gmPintarMin(){
   const min = gmMinInicio(); $('gm-ini').min = $('gm-fin').min = min;
-  $('gm-ini-hint').textContent = $('gm-inm').checked ? 'Implementación inmediata: el inicio puede ser desde hoy (' + gmF(min) + ').' : 'El inicio tiene que ser desde el ' + gmF(min) + ' (24 h de anticipación). Si tiene que salir hoy, marcá «Implementación inmediata».';
+  $('gm-ini-hint').textContent = $('gm-inm').checked ? 'Implementación inmediata: el inicio queda fijo en hoy (' + gmF(min) + ') y las líneas arrancan apenas Carlos apruebe.' : 'El inicio tiene que ser desde el ' + gmF(min) + ' (24 h de anticipación). Si tiene que salir hoy, marcá «Implementación inmediata».';
 }
-function gmInm(){ gmPintarMin(); gmInvalidar(); }
+function gmInm(){
+  const on = $('gm-inm').checked, ini = $('gm-ini');
+  if(on){ ini.value = gmMinInicio(); ini.readOnly = true; }   // urgente: arranca hoy, en cuanto Carlos aprueba
+  else { ini.readOnly = false; if(ini.value && ini.value < gmMinInicio()) ini.value = ''; }
+  gmPintarMin(); gmTotal(); gmInvalidar();
+}
 
 function gmPintar(){
   const dentro = !!(gmKey() && GM.rol);
@@ -1645,12 +1653,29 @@ async function gmValidar(enviar){
   try {
     const j = await gmApi(enviar ? 'enviar' : 'validar', {edicion: ed, datos});
     gmResultado(j, enviar);
-    if(enviar && j.status === 'ok'){ toast('Campaña enviada'); gmLimpiar(); $('gm-msg').innerHTML = ''; }
+    if(enviar && j.status === 'ok'){ gmLimpiar(); $('gm-msg').innerHTML = ''; gmSeguirArmado(j.solicitudId); }
     else if(!enviar && j.status === 'ok'){ GM.validado = true; }
   } catch(e){ $('gm-msg').innerHTML = '<div class="gm-er">'+esc(e.message)+'</div>'; }
   b.textContent = txt; b.disabled = false; $('gm-benv').disabled = !GM.validado;
   if(!enviar && GM.validado){ $('gm-msg').innerHTML = '<div class="gm-ok">Todo en orden. Ya podés enviarla.</div>' + ($('gm-res-b').querySelector('.gm-av') ? '<div class="gm-av">' + $('gm-res-b').querySelector('.gm-av').innerHTML + '</div>' : ''); $('gm-why').textContent = 'Si cambiás algún dato, hay que volver a tocar «Revisar».'; }
   else if(!enviar && $('gm-res-b').querySelector('.gm-er')){ $('gm-msg').innerHTML = '<div class="gm-er">' + $('gm-res-b').querySelector('.gm-er').innerHTML + '</div>'; $('gm-why').textContent = 'Corregí lo de arriba y tocá «Revisar» de nuevo.'; }
+}
+// Después de enviar: muestra «Cargando» hasta que n8n termina de armar el pedido en Ad Manager (consulta cada 5 s, hasta 4 min).
+async function gmSeguirArmado(id){
+  if(!id) return;
+  const box = $('gm-res-b'), t0 = Date.now();
+  const pinta = (h) => { $('gm-res').hidden = false; box.innerHTML = h; };
+  pinta('<div class="gm-carga"><span class="gm-spin"></span><div><b>Cargando la campaña en Ad Manager…</b><br><small>Se están creando el pedido, las líneas y las piezas. No cierres esta página. Puede tardar uno o dos minutos.</small></div></div>');
+  $('gm-res').scrollIntoView({behavior:'smooth', block:'center'});
+  while(Date.now() - t0 < 240000){
+    await new Promise(r => setTimeout(r, 5000));
+    let c = null; try { c = (await gmApi('detalle', {solicitudId: id})).campana; } catch(e){ continue; }
+    if(!c || c.estado === 'En armado') continue;
+    if(c.estado === 'Error de armado'){ pinta('<div class="gm-er"><b>No se pudo armar en Ad Manager.</b><br>'+esc(c.motivo||'')+'<br>Revisá los datos y volvé a enviarla.</div>'); return; }
+    pinta('<div class="gm-ok"><b>Listo: la campaña quedó cargada en Ad Manager.</b><br>Pedido '+esc(c.orderId||'')+' · '+esc(c.estado)+'. '+(c.inmediata ? 'A Carlos le llegó como urgente para aprobar.' : 'Le llegó a Carlos para aprobar.')+(c.motivo ? '<br><small>'+esc(c.motivo)+'</small>' : '')+'</div>'+(c.linkGam ? '<p style="margin-top:10px"><a class="btn" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener">Ver en Ad Manager ↗</a></p>' : ''));
+    toast('Campaña cargada en Ad Manager'); return;
+  }
+  pinta('<div class="gm-av"><b>El armado está tardando más de lo normal.</b><br>La solicitud '+esc(id)+' quedó registrada: seguila en «Campañas». Si en unos minutos no aparece el pedido, avisá a Lucas.</div>');
 }
 function gmResultado(j, enviar){
   const L = (a) => '<ul>'+a.map(x => '<li>'+esc(x)+'</li>').join('')+'</ul>';
@@ -1665,7 +1690,7 @@ function gmResultado(j, enviar){
 }
 function gmLimpiar(){
   ['gm-camp','gm-agencia','gm-oc','gm-pres','gm-ini','gm-fin','gm-url','gm-carp','gm-cont','gm-anun-nuevo'].forEach(id => $(id).value = '');
-  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; $('gm-inm').checked = false; gmPintarMin(); GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
+  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; $('gm-inm').checked = false; $('gm-ini').readOnly = false; gmPintarMin(); GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
 }
 
 /* --- Listado y detalle --- */
