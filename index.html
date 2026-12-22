@@ -1478,7 +1478,6 @@ const gmBloques = () => (GM.cat && GM.cat.bloques) || [];
 const gmMedsDe = l => [...new Set(gmBloques().filter(b => l.bloques.includes(b.id)).flatMap(b => b.medidas))].sort((a,b) => parseInt(a) - parseInt(b));
 function gmBloque(i, id){
   const l = GM.lineas[i], x = l.bloques.indexOf(id); x >= 0 ? l.bloques.splice(x,1) : l.bloques.push(id);
-  const ms = gmMedsDe(l); l.medidas = l.medidas.filter(m => ms.includes(m)); if(ms.length === 1) l.medidas = [ms[0]];
   gmAutoMedidas(i);
   gmChips(i); gmMeds(i); gmPintarPiezas(); gmInvalidar();
 }
@@ -1490,11 +1489,12 @@ function gmChips(i){
   const sel = bs.filter(b => l.bloques.includes(b.id));
   $('gm-bs'+i).textContent = sel.length ? sel.length + (sel.length === 1 ? ' bloque elegido: ' : ' bloques elegidos: ') + sel.map(b => b.nombre).join(', ') : 'Elegí uno o más bloques. Pasá el mouse para ver sus medidas.';
 }
-// Marca solas las medidas de la línea que tienen pieza subida (se pueden desmarcar a mano).
-function gmAutoMedidas(i){ const l = GM.lineas[i], ms = gmMedsDe(l); GM.piezas.forEach(p => { if(ms.includes(p.medida) && !l.medidas.includes(p.medida)) l.medidas.push(p.medida); }); }
+// Las medidas de la línea son todas las de los bloques elegidos (vienen de Ad Manager, no se eligen).
+function gmAutoMedidas(i){ const l = GM.lineas[i]; l.medidas = gmMedsDe(l); }
 function gmMeds(i){
-  const l = GM.lineas[i], ms = gmMedsDe(l);
-  $('gm-md'+i).innerHTML = ms.length ? '<div class="gm-sub">Medidas</div><div class="gm-med">'+ms.map(m => '<label class="'+(l.medidas.includes(m)?'on':'')+'"><input type="checkbox" '+(l.medidas.includes(m)?'checked':'')+' onchange="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+'</label>').join('')+'</div><div class="hint">Las medidas con pieza subida se marcan solas.</div>' : '';
+  gmAutoMedidas(i);
+  const ms = GM.lineas[i].medidas;
+  $('gm-md'+i).innerHTML = ms.length ? '<div class="gm-sub">Medidas de estos bloques</div><div class="hint" style="margin-top:4px">'+ms.map(esc).join(' · ')+'</div>' : '';
 }
 function gmDiasCamp(){ const a = $('gm-ini').value, b = $('gm-fin').value; if(!a || !b) return 0; return Math.max(0, Math.round((new Date(b) - new Date(a))/864e5) + 1); }
 function gmMontoL(l){ return l.costo === 'HOUSE' ? 0 : l.costo === 'CPD' ? gmNum(l.tarifa) * gmDiasCamp() : gmNum(l.tarifa) * gmNum(l.impresiones) / 1000; }
@@ -1568,7 +1568,7 @@ function gmPintarPiezas(){
   if(!$('gm-piezas')) return;
   const pedidas = new Set(GM.lineas.flatMap(l => l.medidas).filter(m => m !== '1x1'));
   $('gm-piezas').innerHTML = (GM.piezas.length ? '<div class="gm-pz">'+GM.piezas.map((p,i) => '<div><button type="button" class="x" onclick="gmQuitarPieza('+i+')" aria-label="Quitar">✕</button><img src="'+p.url+'" alt=""><div class="nm" title="'+esc(p.nombre)+'">'+esc(p.nombre)+'</div><div class="md">'+esc(p.medida)+' · '+Math.round(p.peso/1024)+' KB</div>'+
-      (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida marcada en las líneas</div>')+'</div>').join('')+'</div>' : '')+
+      (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida de los bloques elegidos</div>')+'</div>').join('')+'</div>' : '')+
     (() => { const f = [...pedidas].filter(m => !GM.piezas.some(p => p.medida === m)); return f.length && GM.piezas.length ? '<div class="gm-falta">Falta pieza para: '+f.map(esc).join(', ')+'</div>' : ''; })();
 }
 function gmParecido(){
@@ -1608,7 +1608,7 @@ function gmChequeo(d){
   d.lineas.forEach((l, i) => {
     const n = 'Línea ' + (i + 1) + ': ';
     if(!l.bloques.length) e.push(n + 'elegí al menos un bloque.');
-    else if(!l.medidas.length) e.push(n + 'elegí al menos una medida.');
+    else if(!l.medidas.length) e.push(n + 'los bloques elegidos no tienen medidas cargadas en Ad Manager.');
     if(l.costo === 'CPD' && !(l.tarifa > 0)) e.push(n + 'falta la tarifa por día.');
     if(l.costo === 'CPM' && l.impresiones > 0 && !(l.tarifa > 0)) e.push(n + 'el CPM se calcula con el monto de la OC: cargalo arriba.');
     (l.kv||[]).forEach(f => { if(!f.claveId) e.push(n + 'hay una fila de clave-valor sin clave: elegila o quitala.'); else if(!f.valores.length) e.push(n + 'elegí al menos un valor para la clave ' + ((gmClave(f.claveId)||{}).clave||'') + '.'); });
