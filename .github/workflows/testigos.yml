@@ -1,13 +1,14 @@
 # Testigos de campañas de Ad Manager (GAM · Testigos en n8n).
-# Cada 30 min en horario hábil de CDMX (L-V 8:00-19:30) pregunta a n8n si hay campañas en vivo sin testigos;
+# Cada 15 min, las 24 h de lunes a viernes (hora CDMX), pregunta a n8n si hay campañas en vivo sin testigos;
 # si hay, saca las capturas con Chrome y se las devuelve a n8n, que arma la presentación y avisa al ejecutivo.
 # Repo público: el log solo muestra conteos (sin clientes ni links de vista previa).
 name: Testigos GAM
 
 on:
   schedule:
-    - cron: '7,37 14-23 * * 1-5'
-    - cron: '7,37 0-1 * * 2-6'
+    # UTC: lunes 06:00 a sábado 05:59 = lunes 00:00 a viernes 23:59 en CDMX
+    - cron: '2,17,32,47 6-23 * * 1-5'
+    - cron: '2,17,32,47 0-5 * * 2-6'
   workflow_dispatch:
     inputs:
       pedido:
