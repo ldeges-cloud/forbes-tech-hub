@@ -1195,7 +1195,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
       </form>
       <div class="sticky">
         <div class="panel" id="gm-how"><div class="how"><h3>Cómo funciona</h3><ul class="rules">
-          <li><span class="k">Cargás</span><span>Los datos de la OC, los bloques de Ad Manager y las piezas. Con 2 días hábiles de anticipación.</span></li>
+          <li><span class="k">Cargás</span><span>Los datos de la OC, los bloques de Ad Manager y las piezas. Con 24 h de anticipación (desde mañana).</span></li>
           <li><span class="k">Se arma</span><span>El pedido, las líneas y las piezas se crean solos en Ad Manager, sin aprobar.</span></li>
           <li><span class="k">Carlos</span><span>Lo aprueba o lo desaprueba con el motivo en las notas del pedido. Te llega el aviso.</span></li>
           <li><span class="k">Cambios</span><span>Se piden desde «Campañas» y le llegan a Carlos. El Hub detecta cuando los aplica.</span></li>
@@ -1409,7 +1409,7 @@ function renderGAM(p){
     $('gm-ed').innerHTML = opts;
     $('gm-led').innerHTML = $('gm-ced').innerHTML = '<option value="TODAS">Todas las ediciones</option>' + opts;
     const min = gmMinInicio(); $('gm-ini').min = $('gm-fin').min = min;
-    $('gm-ini-hint').textContent = 'El inicio tiene que ser desde el ' + gmF(min) + ' (2 días hábiles de anticipación).';
+    $('gm-ini-hint').textContent = 'El inicio tiene que ser desde el ' + gmF(min) + ' (24 h de anticipación).';
     if(!GM.lineas.length) gmAddLinea(true);
     const n = localStorage.getItem('th_gam_nom'), m = localStorage.getItem('th_gam_mail'); if(n) $('gm-nom').value = n; if(m) $('gm-mail').value = m;
   }
@@ -1418,7 +1418,7 @@ function renderGAM(p){
   if(GM.ed !== ed){ GM.ed = ed; GM.sel = ''; $('gm-ed').value = ed; $('gm-led').value = $('gm-ced').value = ed; GM.lineas = []; gmAddLinea(true); $('gm-res').hidden = true; $('gm-det').hidden = $('gm-cdet').hidden = true; if(gmKey()) gmCatalogo(); }
   if(gmKey() && !GM.rol){ gmPintar(); gmVerificar(); } else gmPintar();
 }
-function gmMinInicio(){ const d = new Date(); let n = 0; while(n < 2){ d.setDate(d.getDate()+1); if(d.getDay() % 6 !== 0) n++; } return d.toISOString().slice(0,10); }
+function gmMinInicio(){ const d = new Date(); d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 function gmPintar(){
   const dentro = !!(gmKey() && GM.rol);
@@ -1584,7 +1584,7 @@ function gmChequeo(d){
   req.forEach(([id, v, t]) => { if(!v){ e.push('Falta ' + t + '.'); marcar.push(id); } });
   if(d.cargadoEmail && !/^[^@ ]+@[^@ ]+\.[^@ ]+$/.test(d.cargadoEmail)){ e.push('El correo de quien carga no es válido.'); marcar.push('gm-mail'); }
   if(d.urlDestino && !/^https:\/\/[^ ]+\.[^ ]+/.test(d.urlDestino)){ e.push('La URL de destino tiene que empezar con https://'); marcar.push('gm-url'); }
-  if(d.inicio && d.inicio < gmMinInicio()){ e.push('El inicio tiene que ser desde el ' + gmF(gmMinInicio()) + ' (2 días hábiles de anticipación).'); marcar.push('gm-ini'); }
+  if(d.inicio && d.inicio < gmMinInicio()){ e.push('El inicio tiene que ser desde el ' + gmF(gmMinInicio()) + ' (24 h de anticipación).'); marcar.push('gm-ini'); }
   if(d.inicio && d.fin && d.fin < d.inicio){ e.push('La fecha de fin es anterior al inicio.'); marcar.push('gm-fin'); }
   d.lineas.forEach((l, i) => {
     const n = 'Línea ' + (i + 1) + ': ';
