@@ -1161,6 +1161,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
             <div class="field"><label for="gm-fin">Fin <span class="req">*</span></label><input type="date" id="gm-fin" onchange="gmTotal()"></div>
           </div>
           <div class="hint" id="gm-ini-hint"></div>
+          <label class="gm-ck"><input type="checkbox" id="gm-inm" onchange="gmInm()"> <span><b>Implementación inmediata</b>: la campaña puede empezar hoy. Las líneas arrancan apenas Carlos aprueba el pedido y a él le llega como urgente.</span></label>
         </div>
         <div class="step">
           <div class="step-h"><span class="step-n">3</span><span class="step-t">Líneas: bloques de Ad Manager</span></div>
@@ -1195,7 +1196,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
       </form>
       <div class="sticky">
         <div class="panel" id="gm-how"><div class="how"><h3>Cómo funciona</h3><ul class="rules">
-          <li><span class="k">Cargás</span><span>Los datos de la OC, los bloques de Ad Manager y las piezas. Con 24 h de anticipación (desde mañana).</span></li>
+          <li><span class="k">Cargás</span><span>Los datos de la OC, los bloques de Ad Manager y las piezas. Con 24 h de anticipación (desde mañana), o para el mismo día con «Implementación inmediata».</span></li>
           <li><span class="k">Se arma</span><span>El pedido, las líneas y las piezas se crean solos en Ad Manager, sin aprobar.</span></li>
           <li><span class="k">Carlos</span><span>Lo aprueba o lo desaprueba con el motivo en las notas del pedido. Te llega el aviso.</span></li>
           <li><span class="k">Cambios</span><span>Se piden desde «Campañas» y le llegan a Carlos. El Hub detecta cuando los aplica.</span></li>
@@ -1408,8 +1409,7 @@ function renderGAM(p){
   if(!$('gm-ed').options.length){
     $('gm-ed').innerHTML = opts;
     $('gm-led').innerHTML = $('gm-ced').innerHTML = '<option value="TODAS">Todas las ediciones</option>' + opts;
-    const min = gmMinInicio(); $('gm-ini').min = $('gm-fin').min = min;
-    $('gm-ini-hint').textContent = 'El inicio tiene que ser desde el ' + gmF(min) + ' (24 h de anticipación).';
+    gmPintarMin();
     if(!GM.lineas.length) gmAddLinea(true);
     const n = localStorage.getItem('th_gam_nom'), m = localStorage.getItem('th_gam_mail'); if(n) $('gm-nom').value = n; if(m) $('gm-mail').value = m;
   }
@@ -1418,7 +1418,13 @@ function renderGAM(p){
   if(GM.ed !== ed){ GM.ed = ed; GM.sel = ''; $('gm-ed').value = ed; $('gm-led').value = $('gm-ced').value = ed; GM.lineas = []; gmAddLinea(true); $('gm-res').hidden = true; $('gm-det').hidden = $('gm-cdet').hidden = true; if(gmKey()) gmCatalogo(); }
   if(gmKey() && !GM.rol){ gmPintar(); gmVerificar(); } else gmPintar();
 }
-function gmMinInicio(){ const d = new Date(); d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// Inicio mínimo: mañana (24 h de anticipación) u hoy si se marca «Implementación inmediata».
+function gmMinInicio(){ const d = new Date(); if(!($('gm-inm') && $('gm-inm').checked)) d.setDate(d.getDate()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function gmPintarMin(){
+  const min = gmMinInicio(); $('gm-ini').min = $('gm-fin').min = min;
+  $('gm-ini-hint').textContent = $('gm-inm').checked ? 'Implementación inmediata: el inicio puede ser desde hoy (' + gmF(min) + ').' : 'El inicio tiene que ser desde el ' + gmF(min) + ' (24 h de anticipación). Si tiene que salir hoy, marcá «Implementación inmediata».';
+}
+function gmInm(){ gmPintarMin(); gmInvalidar(); }
 
 function gmPintar(){
   const dentro = !!(gmKey() && GM.rol);
@@ -1584,7 +1590,7 @@ function gmChequeo(d){
   req.forEach(([id, v, t]) => { if(!v){ e.push('Falta ' + t + '.'); marcar.push(id); } });
   if(d.cargadoEmail && !/^[^@ ]+@[^@ ]+\.[^@ ]+$/.test(d.cargadoEmail)){ e.push('El correo de quien carga no es válido.'); marcar.push('gm-mail'); }
   if(d.urlDestino && !/^https:\/\/[^ ]+\.[^ ]+/.test(d.urlDestino)){ e.push('La URL de destino tiene que empezar con https://'); marcar.push('gm-url'); }
-  if(d.inicio && d.inicio < gmMinInicio()){ e.push('El inicio tiene que ser desde el ' + gmF(gmMinInicio()) + ' (24 h de anticipación).'); marcar.push('gm-ini'); }
+  if(d.inicio && d.inicio < gmMinInicio()){ e.push(d.inmediata ? 'El inicio no puede ser anterior a hoy.' : 'El inicio tiene que ser desde el ' + gmF(gmMinInicio()) + ' (24 h de anticipación). Si tiene que salir hoy, marcá «Implementación inmediata».'); marcar.push('gm-ini'); }
   if(d.inicio && d.fin && d.fin < d.inicio){ e.push('La fecha de fin es anterior al inicio.'); marcar.push('gm-fin'); }
   d.lineas.forEach((l, i) => {
     const n = 'Línea ' + (i + 1) + ': ';
@@ -1608,7 +1614,7 @@ function gmDatos(conArchivos){
     anuncianteId: nuevo ? '' : an.value, agencia: $('gm-agencia').value.trim(), campana: $('gm-camp').value.trim(), oc: $('gm-oc').value.trim(),
     presupuesto: gmNum($('gm-pres').value), inicio: $('gm-ini').value, fin: $('gm-fin').value, urlDestino: $('gm-url').value.trim(), carpetaPiezas: GM.carpeta ? $('gm-carp').value.trim() : '',
     piezas: GM.carpeta ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
-    contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked,
+    contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked, inmediata: $('gm-inm').checked,
     lineas: GM.lineas.map(l => ({bloques: l.bloques.slice(), medidas: l.medidas.slice(), costo: l.costo, tarifa: l.costo === 'HOUSE' ? 0 : gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0,
       kv: (l.kv||[]).map(f => ({claveId: f.claveId, clave: (gmClave(f.claveId)||{}).clave || '', negativo: !!f.negativo, valores: f.valores.slice()}))}))
   };
@@ -1645,7 +1651,7 @@ function gmResultado(j, enviar){
 }
 function gmLimpiar(){
   ['gm-camp','gm-agencia','gm-oc','gm-pres','gm-ini','gm-fin','gm-url','gm-carp','gm-cont','gm-anun-nuevo'].forEach(id => $(id).value = '');
-  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
+  $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; $('gm-inm').checked = false; gmPintarMin(); GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
 }
 
 /* --- Listado y detalle --- */
@@ -1660,7 +1666,7 @@ async function gmListar(){
   } catch(e){ $('gm-tbody').innerHTML = '<tr><td colspan="6"><div class="gm-er">'+esc(e.message)+'</div></td></tr>'; }
 }
 function gmFila(c, destino, extra){
-  return '<tr class="cl '+(GM.sel===c.solicitudId?'sel':'')+'" onclick="gmDetalle(\''+esc(c.solicitudId)+'\',\''+destino+'\')"><td><b>'+esc(c.anunciante)+'</b> · '+esc(c.campana)+(c.prueba?' <span class="tag gold">Prueba</span>':'')+'<small>OC '+esc(c.oc||'—')+' · '+esc(c.solicitudId)+'</small></td><td>'+esc(c.edicion)+'</td><td>'+gmF(c.inicio)+' – '+gmF(c.fin)+'</td><td>'+gmSt(c.estado)+(c.motivo && c.estado==='Desaprobada'?'<small>'+esc(c.motivo)+'</small>':'')+'</td><td class="n">'+(c.impresiones?fmtN(c.impresiones):'—')+'</td>'+(extra||'')+'<td>'+(c.linkGam?'<a class="btn" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ad Manager ↗</a>':'')+'</td></tr>';
+  return '<tr class="cl '+(GM.sel===c.solicitudId?'sel':'')+'" onclick="gmDetalle(\''+esc(c.solicitudId)+'\',\''+destino+'\')"><td><b>'+esc(c.anunciante)+'</b> · '+esc(c.campana)+(c.prueba?' <span class="tag gold">Prueba</span>':'')+(c.inmediata?' <span class="tag red">Inmediata</span>':'')+'<small>OC '+esc(c.oc||'—')+' · '+esc(c.solicitudId)+'</small></td><td>'+esc(c.edicion)+'</td><td>'+gmF(c.inicio)+' – '+gmF(c.fin)+'</td><td>'+gmSt(c.estado)+(c.motivo && c.estado==='Desaprobada'?'<small>'+esc(c.motivo)+'</small>':'')+'</td><td class="n">'+(c.impresiones?fmtN(c.impresiones):'—')+'</td>'+(extra||'')+'<td>'+(c.linkGam?'<a class="btn" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ad Manager ↗</a>':'')+'</td></tr>';
 }
 async function gmDetalle(id, destino){
   GM.sel = id; const box = $(destino); box.hidden = false; box.innerHTML = '<div class="gm-vacio">Cargando la campaña…</div>';
@@ -1699,7 +1705,7 @@ async function gmControl(){
     const urg = aprobar.filter(c => gmDias(c.inicio) <= 1).length;
     const k = (t, v, cls, sub) => '<div class="kpi '+(cls||'')+'"><div class="hint">'+t+'</div><div class="v">'+v+'</div>'+(sub?'<div class="hint">'+sub+'</div>':'')+'</div>';
     $('gm-kpis').innerHTML = k('Por aprobar', aprobar.length, aprobar.length ? (urg ? 'rojo' : 'gm-am') : '', urg ? urg + ' arrancan ya' : '') + k('Cambios pedidos', cambios.length, cambios.length ? 'gm-am' : '') + k('Activas', activas.length, '', fmtN(imp) + ' impresiones') + k('Programadas', por('Programada').length) + k('Con problema', errores.length, errores.length ? 'rojo' : '', 'error, armado o desaprobada');
-    const it = (c, sub, cls) => '<div class="gm-it"><div><b>'+esc(c.anunciante)+' · '+esc(c.campana)+'</b>'+(c.prueba?' <span class="tag gold">Prueba</span>':'')+'<small class="'+(cls||'')+'">'+sub+'</small><small>'+esc(c.edicion)+' · OC '+esc(c.oc||'—')+' · '+gmF(c.inicio)+' – '+gmF(c.fin)+(c.cargadoPor?' · cargó '+esc(c.cargadoPor):'')+'</small></div><div class="gm-a">'+(c.linkGam?'<a class="btn primary" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener">Ad Manager ↗</a>':'')+'<button type="button" class="btn" onclick="gmDetalle(\''+esc(c.solicitudId)+'\',\'gm-cdet\')">Ver</button></div></div>';
+    const it = (c, sub, cls) => '<div class="gm-it"><div><b>'+esc(c.anunciante)+' · '+esc(c.campana)+'</b>'+(c.prueba?' <span class="tag gold">Prueba</span>':'')+(c.inmediata?' <span class="tag red">Inmediata</span>':'')+'<small class="'+(cls||'')+'">'+sub+'</small><small>'+esc(c.edicion)+' · OC '+esc(c.oc||'—')+' · '+gmF(c.inicio)+' – '+gmF(c.fin)+(c.cargadoPor?' · cargó '+esc(c.cargadoPor):'')+'</small></div><div class="gm-a">'+(c.linkGam?'<a class="btn primary" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener">Ad Manager ↗</a>':'')+'<button type="button" class="btn" onclick="gmDetalle(\''+esc(c.solicitudId)+'\',\'gm-cdet\')">Ver</button></div></div>';
     const acc = aprobar.map(c => { const d = gmDias(c.inicio); return it(c, 'Aprobar el pedido · ' + (d < 0 ? 'ya debería estar corriendo' : d === 0 ? 'arranca hoy' : d === 1 ? 'arranca mañana' : 'arranca en ' + d + ' días'), d <= 1 ? 'gm-urg' : ''); })
       .concat(cambios.map(c => it(c, 'Cambio pedido: abrí el detalle para ver qué hay que modificar', '')))
       .concat(errores.map(c => it(c, c.estado + (c.motivo ? ' · ' + esc(c.motivo) : ''), 'gm-urg')));
