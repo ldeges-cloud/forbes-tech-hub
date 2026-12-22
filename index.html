@@ -1175,7 +1175,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
           <div class="field" id="gm-pz-w"><label>Piezas <span class="req">*</span></label>
             <label class="gm-drop" id="gm-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');gmArchivos(event.dataTransfer.files)">
               <input type="file" id="gm-files" multiple accept="image/png,image/jpeg,image/gif" hidden onchange="gmArchivos(this.files);this.value=''">
-              <b>Arrastrá las piezas acá o hacé clic para elegirlas</b><small>JPG, PNG o GIF · una por medida · hasta 1 MB cada una (ideal menos de 150 KB)</small></label>
+              <b>Arrastrá las piezas acá o hacé clic para elegirlas</b><small>JPG, PNG o GIF · una por medida · hasta 1 MB cada una</small></label>
             <div id="gm-piezas"></div>
             <button type="button" class="gm-lnk" onclick="gmModoCarpeta(true)">Prefiero pasar una carpeta de Drive</button></div>
           <div class="field" id="gm-carp-w" hidden><label for="gm-carp">Carpeta de piezas en Drive <span class="req">*</span></label><input type="text" id="gm-carp" placeholder="https://drive.google.com/drive/folders/…" oninput="gmInvalidar()">
@@ -1479,6 +1479,7 @@ const gmMedsDe = l => [...new Set(gmBloques().filter(b => l.bloques.includes(b.i
 function gmBloque(i, id){
   const l = GM.lineas[i], x = l.bloques.indexOf(id); x >= 0 ? l.bloques.splice(x,1) : l.bloques.push(id);
   const ms = gmMedsDe(l); l.medidas = l.medidas.filter(m => ms.includes(m)); if(ms.length === 1) l.medidas = [ms[0]];
+  gmAutoMedidas(i);
   gmChips(i); gmMeds(i); gmPintarPiezas(); gmInvalidar();
 }
 function gmFiltro(i, v){ GM.lineas[i].filtro = v; gmChips(i); }
@@ -1489,9 +1490,11 @@ function gmChips(i){
   const sel = bs.filter(b => l.bloques.includes(b.id));
   $('gm-bs'+i).textContent = sel.length ? sel.length + (sel.length === 1 ? ' bloque elegido: ' : ' bloques elegidos: ') + sel.map(b => b.nombre).join(', ') : 'Elegí uno o más bloques. Pasá el mouse para ver sus medidas.';
 }
+// Marca solas las medidas de la línea que tienen pieza subida (se pueden desmarcar a mano).
+function gmAutoMedidas(i){ const l = GM.lineas[i], ms = gmMedsDe(l); GM.piezas.forEach(p => { if(ms.includes(p.medida) && !l.medidas.includes(p.medida)) l.medidas.push(p.medida); }); }
 function gmMeds(i){
   const l = GM.lineas[i], ms = gmMedsDe(l);
-  $('gm-md'+i).innerHTML = ms.length ? '<div class="gm-sub">Medidas</div><div class="gm-med">'+ms.map(m => '<label class="'+(l.medidas.includes(m)?'on':'')+'"><input type="checkbox" '+(l.medidas.includes(m)?'checked':'')+' onchange="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+'</label>').join('')+'</div>' : '';
+  $('gm-md'+i).innerHTML = ms.length ? '<div class="gm-sub">Medidas</div><div class="gm-med">'+ms.map(m => '<label class="'+(l.medidas.includes(m)?'on':'')+'"><input type="checkbox" '+(l.medidas.includes(m)?'checked':'')+' onchange="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+'</label>').join('')+'</div><div class="hint">Las medidas con pieza subida se marcan solas.</div>' : '';
 }
 function gmDiasCamp(){ const a = $('gm-ini').value, b = $('gm-fin').value; if(!a || !b) return 0; return Math.max(0, Math.round((new Date(b) - new Date(a))/864e5) + 1); }
 function gmMontoL(l){ return l.costo === 'HOUSE' ? 0 : l.costo === 'CPD' ? gmNum(l.tarifa) * gmDiasCamp() : gmNum(l.tarifa) * gmNum(l.impresiones) / 1000; }
@@ -1503,7 +1506,7 @@ function gmPintarLineas(){
       '<div id="gm-md'+i+'"></div>'+
       '<div id="gm-kv'+i+'" class="gm-kv"></div>'+
       '<div class="gm-row4"><select onchange="gmSetL('+i+',\'costo\',this.value)"><option '+(l.costo==='CPM'?'selected':'')+' value="CPM">CPM</option><option '+(l.costo==='CPD'?'selected':'')+' value="CPD">CPD (por día)</option><option '+(l.costo==='HOUSE'?'selected':'')+' value="HOUSE">Inhouse (sin costo)</option></select>'+
-      (l.costo === 'HOUSE' ? '<input type="text" disabled placeholder="Sin tarifa">' : '<input type="text" inputmode="decimal" placeholder="Tarifa MXN" value="'+esc(l.tarifa)+'" oninput="gmSetL('+i+',\'tarifa\',this.value)">')+
+      (l.costo === 'HOUSE' ? '<input type="text" disabled placeholder="Sin tarifa">' : l.costo === 'CPM' ? '<input type="text" id="gm-t'+i+'" readonly tabindex="-1" placeholder="CPM automático" title="Se calcula solo: monto de la OC ÷ impresiones × 1000">' : '<input type="text" inputmode="decimal" placeholder="Tarifa por día MXN" value="'+esc(l.tarifa)+'" oninput="gmSetL('+i+',\'tarifa\',this.value)">')+
       (l.costo === 'CPM' ? '<input type="text" inputmode="numeric" placeholder="Impresiones" value="'+esc(l.impresiones)+'" oninput="gmSetL('+i+',\'impresiones\',this.value)">' : '<input type="text" disabled placeholder="'+(l.costo === 'HOUSE' ? 'Sale cuando queda espacio libre' : 'Todo el día, todos los días')+'">')+'</div>'+
       (l.costo === 'HOUSE' ? '<div class="gm-inh">Inhouse: autopromoción de Forbes. Se arma como línea «Casa» (prioridad 16) en Ad Manager, sin costo, y sale solo cuando no hay otra campaña para ese espacio.</div>' : '')+
       '<div class="gm-monto" id="gm-m'+i+'"></div></div>').join('');
@@ -1557,6 +1560,7 @@ async function gmArchivos(files){
     if(GM.piezas.some(p => p.nombre === f.name && p.peso === f.size)) continue;
     try { GM.piezas.push(await gmLeer(f)); } catch(e){ toast(e.message); }
   }
+  GM.lineas.forEach((l,i) => { gmAutoMedidas(i); if($('gm-md'+i)) gmMeds(i); });
   gmPintarPiezas(); gmInvalidar();
 }
 function gmQuitarPieza(i){ GM.piezas.splice(i,1); gmPintarPiezas(); gmInvalidar(); }
@@ -1564,7 +1568,7 @@ function gmPintarPiezas(){
   if(!$('gm-piezas')) return;
   const pedidas = new Set(GM.lineas.flatMap(l => l.medidas).filter(m => m !== '1x1'));
   $('gm-piezas').innerHTML = (GM.piezas.length ? '<div class="gm-pz">'+GM.piezas.map((p,i) => '<div><button type="button" class="x" onclick="gmQuitarPieza('+i+')" aria-label="Quitar">✕</button><img src="'+p.url+'" alt=""><div class="nm" title="'+esc(p.nombre)+'">'+esc(p.nombre)+'</div><div class="md">'+esc(p.medida)+' · '+Math.round(p.peso/1024)+' KB</div>'+
-      (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida elegida</div>')+(p.peso > 150*1024 ? '<div class="no">Pesa más de 150 KB</div>' : '')+'</div>').join('')+'</div>' : '')+
+      (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida marcada en las líneas</div>')+'</div>').join('')+'</div>' : '')+
     (() => { const f = [...pedidas].filter(m => !GM.piezas.some(p => p.medida === m)); return f.length && GM.piezas.length ? '<div class="gm-falta">Falta pieza para: '+f.map(esc).join(', ')+'</div>' : ''; })();
 }
 function gmParecido(){
@@ -1574,7 +1578,16 @@ function gmParecido(){
   const hits = n.length >= 3 ? as.filter(a => { const m = norm(a.nombre); return m && (m === n || (m.length >= 4 && n.length >= 4 && (m.includes(n) || n.includes(m)))); }).slice(0,3) : [];
   $('gm-anun-hint').innerHTML = hits.length ? '<div class="gm-av" style="margin-top:8px">'+(hits.some(a => norm(a.nombre) === n) ? 'Ya existe en Ad Manager:' : '¿Es alguno de estos? Ya existen en Ad Manager:')+' '+hits.map(a => '<button type="button" class="btn" style="padding:4px 10px;margin:4px 4px 0 0" onclick="$(\'gm-anun\').value=\''+esc(a.id)+'\';gmAnun()">Usar «'+esc(a.nombre)+'»</button>').join('')+'</div>' : '';
 }
+// CPM automático (regla de tres): (monto de la OC − lo que suman las líneas CPD) × 1000 ÷ impresiones CPM. El mismo CPM para todas las líneas CPM.
+function gmAutoCPM(){
+  const cpm = GM.lineas.filter(l => l.costo === 'CPM');
+  const resto = Math.max(0, gmNum($('gm-pres').value) - GM.lineas.filter(l => l.costo === 'CPD').reduce((t,l) => t + gmMontoL(l), 0));
+  const imp = cpm.reduce((t,l) => t + gmNum(l.impresiones), 0);
+  const tasa = resto > 0 && imp > 0 ? resto * 1000 / imp : 0;
+  GM.lineas.forEach((l,i) => { if(l.costo !== 'CPM') return; l.tarifa = tasa ? tasa.toFixed(4) : ''; const el = $('gm-t'+i); if(el) el.value = tasa ? 'CPM $' + tasa.toLocaleString('es-MX', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : ''; });
+}
 function gmTotal(){
+  gmAutoCPM();
   let t = 0; GM.lineas.forEach((l,i) => { const m = gmMontoL(l); t += m; const el = $('gm-m'+i); if(el) el.textContent = m ? 'Monto: ' + gmMoney(m) + (l.costo==='CPD' && gmDiasCamp() ? ' ('+gmDiasCamp()+' días)' : '') : ''; });
   const oc = gmNum($('gm-pres').value), dif = oc - t;
   if(gmTodoInhouse()){ $('gm-total').innerHTML = '<span>Campaña inhouse: <b>sin costo</b></span>'; gmInvalidar(); return; }
@@ -1596,7 +1609,8 @@ function gmChequeo(d){
     const n = 'Línea ' + (i + 1) + ': ';
     if(!l.bloques.length) e.push(n + 'elegí al menos un bloque.');
     else if(!l.medidas.length) e.push(n + 'elegí al menos una medida.');
-    if(l.costo !== 'HOUSE' && !(l.tarifa > 0)) e.push(n + 'falta la tarifa.');
+    if(l.costo === 'CPD' && !(l.tarifa > 0)) e.push(n + 'falta la tarifa por día.');
+    if(l.costo === 'CPM' && l.impresiones > 0 && !(l.tarifa > 0)) e.push(n + 'el CPM se calcula con el monto de la OC: cargalo arriba.');
     (l.kv||[]).forEach(f => { if(!f.claveId) e.push(n + 'hay una fila de clave-valor sin clave: elegila o quitala.'); else if(!f.valores.length) e.push(n + 'elegí al menos un valor para la clave ' + ((gmClave(f.claveId)||{}).clave||'') + '.'); });
     if(l.costo === 'CPM' && !(l.impresiones > 0)) e.push(n + 'faltan las impresiones.');
   });
