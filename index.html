@@ -1495,7 +1495,7 @@ async function gmCatalogo(){
   gmAnun(); gmPintarLineas();
 }
 function gmAnun(){ $('gm-anun-nuevo').hidden = $('gm-anun').value !== '__nuevo'; if($('gm-anun').value !== '__nuevo') $('gm-anun-hint').innerHTML = ''; else gmParecido(); gmInvalidar(); }
-function gmAddLinea(silencio){ GM.lineas.push({bloques:[], medidas:[], quitadas:[], costo:'CPM', tarifa:'', impresiones:'', filtro:'', kv:[]}); if(silencio !== true) gmPintarLineas(); }
+function gmAddLinea(silencio){ GM.lineas.push({bloques:[], medidas:[], quitadas:[], costo:'CPM', tarifa:'', impresiones:'', filtro:'', kv:[], dispositivos:[]}); if(silencio !== true) gmPintarLineas(); }
 function gmDelLinea(i){ GM.lineas.splice(i,1); if(!GM.lineas.length) gmAddLinea(true); gmPintarLineas(); }
 function gmSetL(i, k, v){ GM.lineas[i][k] = v; if(k === 'costo') gmPintarLineas(); else gmTotal(); gmInvalidar(); }
 function gmMed(i, m){ const l = GM.lineas[i]; l.quitadas = l.quitadas || []; const x = l.quitadas.indexOf(m); x >= 0 ? l.quitadas.splice(x,1) : l.quitadas.push(m); gmMeds(i); gmPintarPiezas(); gmInvalidar(); }
@@ -1556,6 +1556,7 @@ function gmPintarLineas(){
     '<div class="gm-linea"><div class="gm-lh"><span>Línea '+(i+1)+'</span>'+(GM.lineas.length > 1 ? '<button type="button" class="gm-x" onclick="gmDelLinea('+i+')">Quitar ✕</button>' : '')+'</div>'+
       (hay ? '<input type="search" placeholder="Buscar bloque (ej.: fmx-is-b, 300x250)" value="'+esc(l.filtro||'')+'" oninput="gmFiltro('+i+',this.value)"><div class="gm-blq" id="gm-ch'+i+'"></div><div class="gm-bsel" id="gm-bs'+i+'"></div>' : '<div class="hint">'+(GM.cat ? 'Esta edición no tiene bloques vendibles cargados.' : 'Cargando los bloques de Ad Manager…')+'</div><div id="gm-ch'+i+'" hidden></div><div id="gm-bs'+i+'" hidden></div>')+
       '<div id="gm-md'+i+'"></div>'+
+      '<div id="gm-dv'+i+'"></div>'+
       '<div id="gm-kv'+i+'" class="gm-kv"></div>'+
       '<div class="gm-row4"><select onchange="gmSetL('+i+',\'costo\',this.value)"><option '+(l.costo==='CPM'?'selected':'')+' value="CPM">CPM</option><option '+(l.costo==='CPD'?'selected':'')+' value="CPD">CPD (por día)</option><option '+(l.costo==='HOUSE'?'selected':'')+' value="HOUSE">Inhouse (sin costo)</option></select>'+
       (l.costo === 'HOUSE' ? '<input type="text" disabled placeholder="Sin tarifa">' : l.costo === 'CPM' ? '<input type="text" id="gm-t'+i+'" readonly tabindex="-1" placeholder="CPM automático" title="Se calcula solo: monto de la OC ÷ impresiones × 1000">' : '<input type="text" inputmode="decimal" placeholder="Tarifa por día MXN" value="'+esc(l.tarifa)+'" oninput="gmSetL('+i+',\'tarifa\',this.value)">')+
@@ -1563,8 +1564,19 @@ function gmPintarLineas(){
       (l.costo === 'HOUSE' ? '<div class="gm-inh">Inhouse: autopromoción de Forbes. Se arma como línea «Casa» (prioridad 16) en Ad Manager, sin costo, y sale solo cuando no hay otra campaña para ese espacio.</div>' : '')+
       '<div class="gm-monto" id="gm-m'+i+'"></div></div>').join('');
   if(hay) GM.lineas.forEach((l,i) => { gmChips(i); gmMeds(i); });
-  GM.lineas.forEach((l,i) => gmKV(i));
+  GM.lineas.forEach((l,i) => { gmKV(i); gmDisp(i); });
   gmOCReq(); gmTotal(); gmPintarPiezas();
+}
+/* --- Dispositivo por línea (pedido de Carlos 29/12, para Take Over): Desktop / Mobile / Tablet. Ninguno marcado = todos --- */
+const GM_DISP = [['desktop','Desktop'], ['mobile','Mobile'], ['tablet','Tablet']];
+function gmDispLbl(l){ const d = (l && l.dispositivos) || []; return d.length && d.length < 3 ? 'Solo ' + GM_DISP.filter(x => d.includes(x[0])).map(x => x[1]).join(' y ') : ''; }
+function gmDispT(i, k){ const l = GM.lineas[i]; l.dispositivos = l.dispositivos || []; const x = l.dispositivos.indexOf(k); x >= 0 ? l.dispositivos.splice(x,1) : l.dispositivos.push(k); gmDisp(i); gmInvalidar(); }
+function gmDisp(i){
+  const el = $('gm-dv'+i); if(!el) return;
+  const l = GM.lineas[i], d = l.dispositivos = l.dispositivos || [];
+  el.innerHTML = '<div class="gm-sub">Dispositivo · si no marcás ninguno, sale en todos</div><div class="gm-blq">'+
+    GM_DISP.map(x => '<button type="button" aria-pressed="'+d.includes(x[0])+'" onclick="gmDispT('+i+',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'+
+    (d.length && d.length < 3 ? '<div class="hint" style="margin-top:4px">'+esc(gmDispLbl(l))+'. Para un Take Over, armá una línea para desktop y otra para mobile, cada una con sus medidas.</div>' : '');
 }
 /* --- Clave-valor por línea: cada fila es «clave es / no es valor1 o valor2»; entre filas se cumplen todas --- */
 const gmClaves = () => (GM.cat && GM.cat.claves) || [];
@@ -1695,6 +1707,7 @@ function gmDatos(conArchivos){
     piezas: GM.carpeta || !gmHayDisplay() ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
     contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked, inmediata: $('gm-inm').checked, testigosDiarios: $('gm-diar').checked,
     lineas: GM.lineas.map(l => ({bloques: l.bloques.slice(), medidas: l.medidas.slice(), costo: l.costo, tarifa: l.costo === 'HOUSE' ? 0 : gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0,
+      dispositivos: (l.dispositivos||[]).slice(),
       kv: (l.kv||[]).map(f => ({claveId: f.claveId, clave: (gmClave(f.claveId)||{}).clave || '', negativo: !!f.negativo, valores: f.valores.slice()}))}))
   };
 }
@@ -1740,7 +1753,8 @@ function gmResultado(j, enviar){
   if(enviar && j.status === 'ok') h += '<div class="gm-ok"><b>Solicitud '+esc(j.solicitudId||'')+'</b><br>'+esc(j.mensaje||'Se está armando en Ad Manager.')+'</div>';
   if((j.errores||[]).length) h += '<div class="gm-er"><b>Hay que corregir:</b>'+L(j.errores)+'</div>';
   if((j.avisos||[]).length) h += '<div class="gm-av"><b>Para tener en cuenta:</b>'+L(j.avisos)+'</div>';
-  if((j.inventario||[]).length) h += '<div style="font-size:12px;color:var(--ink-3);margin-top:6px">Inventario disponible en Ad Manager</div><table class="gm-inv">'+j.inventario.map(x => '<tr><td>'+esc(x.posicion)+'</td><td class="n">'+(x.disponible==null?'—':fmtN(x.disponible))+' disp.</td><td class="n">'+(x.pedido==null?'':fmtN(x.pedido)+' pedidas')+'</td></tr>').join('')+'</table>';
+  if((j.inventario||[]).length) h += '<div style="font-size:12px;color:var(--ink-3);margin-top:6px">Inventario disponible en Ad Manager</div><table class="gm-inv">'+j.inventario.map((x,i) => '<tr><td>'+esc(x.posicion + (gmDispLbl(GM.lineas[i]) ? ' · ' + gmDispLbl(GM.lineas[i]) : ''))+'</td><td class="n">'+(x.disponible==null?'—':fmtN(x.disponible))+' disp.</td><td class="n">'+(x.pedido==null?'':fmtN(x.pedido)+' pedidas')+'</td></tr>').join('')+'</table>';
+  if((j.inventario||[]).length && GM.lineas.some(l => gmDispLbl(l))) h += '<div class="hint" style="margin-top:4px">El pronóstico de Ad Manager no separa por dispositivo: en las líneas «Solo Desktop/Mobile» la cifra es la de todos los dispositivos. La segmentación sí queda armada en la línea.</div>';
   if(j.calculado && j.calculado.total != null) h += '<div class="hint" style="margin-top:8px">Total calculado: '+gmMoney(j.calculado.total)+'</div>';
   $('gm-res').hidden = !h; $('gm-res-b').innerHTML = h || '';
   if(h) $('gm-res').scrollIntoView({behavior:'smooth', block:'nearest'});
@@ -1775,7 +1789,7 @@ async function gmDetalle(id, destino){
     box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h2>'+esc(c.anunciante)+' · '+esc(c.campana)+'</h2>'+gmSt(c.estado)+(c.motivo && c.estado==='Desaprobada'?' <span class="hint">'+esc(c.motivo)+'</span>':'')+'</div><button type="button" class="btn" onclick="$(\''+destino+'\').hidden=true;GM.sel=\'\'">Cerrar ✕</button></div>'+
       '<div class="gm-acc">'+(c.linkGam?'<a class="btn primary" href="'+esc(c.linkGam)+'" target="_blank" rel="noopener">Abrir en Ad Manager ↗</a>':'')+(c.presentacion?'<a class="btn" href="'+esc(c.presentacion)+'" target="_blank" rel="noopener">Presentación de cierre ↗</a>':'')+(c.carpetaPiezas?'<a class="btn" href="'+esc(c.carpetaPiezas)+'" target="_blank" rel="noopener">Carpeta de piezas ↗</a>':'')+'</div>'+
       '<div class="gm-kv">'+kv.filter(x => x[1]!=null && x[1]!=='').map(x => '<div><span>'+esc(x[0])+'</span>'+esc(x[1])+'</div>').join('')+'</div>'+
-      ((c.lineas||[]).length ? '<div class="gm-wrap"><table class="gm-tab"><thead><tr><th>Posición</th><th>Medidas</th><th>Costo</th><th>Clave-valor</th><th class="n">Tarifa</th><th class="n">Impresiones</th><th class="n">Monto</th></tr></thead><tbody>'+c.lineas.map(l => '<tr><td>'+esc(l.posicion)+'</td><td>'+esc((l.medidas||[]).join(', '))+'</td><td>'+esc(l.costo === 'HOUSE' ? 'Inhouse' : l.costo)+'</td><td>'+esc(l.kvTxt||'—')+'</td><td class="n">'+(l.costo === 'HOUSE' ? '—' : gmMoney(l.tarifa))+'</td><td class="n">'+(l.costo==='CPM'?fmtN(l.impresiones):(l.dias?l.dias+' días':'—'))+'</td><td class="n">'+(l.monto?gmMoney(l.monto):'—')+'</td></tr>').join('')+'</tbody></table></div>' : '')+
+      ((c.lineas||[]).length ? '<div class="gm-wrap"><table class="gm-tab"><thead><tr><th>Posición</th><th>Medidas</th><th>Costo</th><th>Segmentación</th><th class="n">Tarifa</th><th class="n">Impresiones</th><th class="n">Monto</th></tr></thead><tbody>'+c.lineas.map(l => '<tr><td>'+esc(l.posicion)+'</td><td>'+esc((l.medidas||[]).join(', '))+'</td><td>'+esc(l.costo === 'HOUSE' ? 'Inhouse' : l.costo)+'</td><td>'+esc(l.kvTxt||'—')+'</td><td class="n">'+(l.costo === 'HOUSE' ? '—' : gmMoney(l.tarifa))+'</td><td class="n">'+(l.costo==='CPM'?fmtN(l.impresiones):(l.dias?l.dias+' días':'—'))+'</td><td class="n">'+(l.monto?gmMoney(l.monto):'—')+'</td></tr>').join('')+'</tbody></table></div>' : '')+
       '<h3 style="font-size:13px;margin:18px 0 0;color:var(--ink-2)">Historial</h3><ul class="gm-ev">'+((j.eventos||[]).slice().reverse().map(e => '<li>'+esc(e.detalle||e.tipo)+'<small>'+gmFH(e.fecha)+' · '+esc(e.quien||'')+' · '+esc(e.tipo||'')+'</small></li>').join('') || '<li class="gm-vacio">Sin movimientos.</li>')+'</ul>'+
       (cerrada ? '' : '<div class="field" style="margin-top:18px"><label for="gm-pc">Pedir un cambio a Carlos</label><textarea id="gm-pc" rows="3" placeholder="Qué hay que cambiar: fechas, piezas, URL, impresiones…"></textarea><div class="hint">Le llega a Carlos por correo. El Hub detecta cuando lo aplica en Ad Manager.</div></div><button type="button" class="btn" id="gm-pcb" onclick="gmCambio(\''+esc(id)+'\',\''+destino+'\')">Enviar pedido de cambio</button><div id="gm-pcm" style="margin-top:10px"></div>');
   } catch(e){ box.innerHTML = '<div class="gm-er">'+esc(e.message)+'</div>'; }
