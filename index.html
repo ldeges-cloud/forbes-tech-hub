@@ -1179,6 +1179,16 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
         <div class="step">
           <div class="step-h"><span class="step-n">4</span><span class="step-t">Piezas y contacto</span></div>
           <div class="field"><label for="gm-url">URL de destino <span class="req">*</span></label><input type="text" id="gm-url" placeholder="https://" onblur="gmUrl()"></div>
+          <div id="gm-vid-w" hidden>
+            <div class="field"><label for="gm-vfu">Pieza de video <span class="req">*</span></label>
+              <select id="gm-vfu" onchange="gmVideoFuente()"><option value="drive">Video MP4 en Google Drive</option><option value="url">URL pública del MP4</option><option value="vast">Tag VAST de la agencia</option></select></div>
+            <div class="bc-row">
+              <div class="field" style="flex:3"><label for="gm-vli" id="gm-vli-l">Link del video en Drive <span class="req">*</span></label><input type="text" id="gm-vli" placeholder="https://drive.google.com/file/d/…" oninput="gmInvalidar()"></div>
+              <div class="field" style="flex:1"><label for="gm-vdu">Duración (seg) <span class="req" id="gm-vdu-req">· opcional</span></label><input type="text" id="gm-vdu" inputmode="numeric" placeholder="Ej.: 30" oninput="gmInvalidar()"></div>
+            </div>
+            <div class="hint" id="gm-vhint"></div>
+          </div>
+          <div id="gm-img-w">
           <div class="field" id="gm-pz-w"><label>Piezas <span class="req">*</span></label>
             <label class="gm-drop" id="gm-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');gmArchivos(event.dataTransfer.files)">
               <input type="file" id="gm-files" multiple accept="image/png,image/jpeg,image/gif" hidden onchange="gmArchivos(this.files);this.value=''">
@@ -1188,6 +1198,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--red-dim)}
           <div class="field" id="gm-carp-w" hidden><label for="gm-carp">Carpeta de piezas en Drive <span class="req">*</span></label><input type="text" id="gm-carp" placeholder="https://drive.google.com/drive/folders/…" oninput="gmInvalidar()">
             <div class="hint">JPG, PNG o GIF con las medidas de las líneas. Compartida con ldeges@forbes.com.mx (lector).</div>
             <button type="button" class="gm-lnk" onclick="gmModoCarpeta(false)">Mejor subo las piezas acá</button></div>
+          </div>
           <div class="field"><label for="gm-cont">Contacto para testigos <span class="req">*</span></label><input type="text" id="gm-cont" placeholder="Nombre y correo del cliente o la agencia"></div>
           <label class="gm-ck"><input type="checkbox" id="gm-diar"> <span><b>Testigos diarios</b>: el cliente pide testigos todos los días (por ejemplo, gobierno). Además de los del arranque, llega una presentación nueva cada día hábil desde las 10:00 hasta el fin de la campaña.</span></label>
           <div class="bc-row">
@@ -1491,9 +1502,23 @@ function gmMed(i, m){ const l = GM.lineas[i]; l.quitadas = l.quitadas || []; con
 // Saca de la línea las medidas que no tienen pieza subida (los ad units con varias medidas piden un creativo por cada una)
 function gmSinPiezaFuera(i){ const l = GM.lineas[i]; l.quitadas = l.quitadas || []; gmSinPieza(l).forEach(m => l.quitadas.push(m)); gmMeds(i); gmPintarPiezas(); gmInvalidar(); }
 const gmChequeaPiezas = () => !GM.carpeta && GM.piezas.length > 0;
-const gmSinPieza = l => gmChequeaPiezas() ? l.medidas.filter(m => m !== '1x1' && !GM.piezas.some(p => p.medida === m)) : [];
+const gmSinPieza = l => gmChequeaPiezas() && !gmEsVideo(l) ? l.medidas.filter(m => m !== '1x1' && !GM.piezas.some(p => p.medida === m)) : [];
 const gmBloques = () => (GM.cat && GM.cat.bloques) || [];
-const gmMedsDe = l => [...new Set(gmBloques().filter(b => l.bloques.includes(b.id)).flatMap(b => b.medidas))].sort((a,b) => parseInt(a) - parseInt(b));
+// Línea de video (pre-roll): todos sus bloques son del reproductor. Se arma 640x480 y lleva la pieza de video del paso 4, no imágenes.
+const gmSelB = l => gmBloques().filter(b => l.bloques.includes(b.id));
+const gmEsVideo = l => { const s = gmSelB(l); return s.length > 0 && s.every(b => b.video); };
+const gmMixta = l => { const s = gmSelB(l); return s.some(b => b.video) && s.some(b => !b.video); };
+const gmHayVideo = () => GM.lineas.some(gmEsVideo);
+const gmHayDisplay = () => GM.lineas.some(l => !gmEsVideo(l));
+const gmMedsDe = l => gmEsVideo(l) ? ['640x480'] : [...new Set(gmSelB(l).flatMap(b => b.medidas))].sort((a,b) => parseInt(a) - parseInt(b));
+const GM_VF = {
+  drive: ['Link del video en Drive', 'https://drive.google.com/file/d/…', 'Guardá el MP4 en la carpeta compartida «GAM · Videos para el Hub» y pegá el link del archivo (no de la carpeta). La duración se lee sola. MP4 H.264, hasta 100 MB.'],
+  url: ['URL pública del MP4', 'https://…/video.mp4', 'Link directo al .mp4 que mandó la agencia (por ejemplo, de BLM Media). Tiene que seguir publicado durante toda la campaña.'],
+  vast: ['Tag VAST de la agencia', 'https://…', 'URL del tag VAST: el video y la medición los sirve la agencia.'],
+};
+function gmVideoFuente(){ const f = $('gm-vfu').value, c = GM_VF[f] || GM_VF.drive; $('gm-vli-l').innerHTML = esc(c[0]) + ' <span class="req">*</span>'; $('gm-vli').placeholder = c[1]; $('gm-vhint').textContent = c[2];
+  $('gm-vdu-req').textContent = f === 'drive' ? '· opcional' : '*'; $('gm-vdu-req').className = f === 'drive' ? 'opt' : 'req'; gmInvalidar(); }
+function gmPaso4(){ if(!$('gm-vid-w')) return; const v = gmHayVideo(), d = gmHayDisplay() || !GM.lineas.length; $('gm-vid-w').hidden = !v; $('gm-img-w').hidden = !d; if(v && !$('gm-vhint').textContent) gmVideoFuente(); }
 function gmBloque(i, id){
   const l = GM.lineas[i], x = l.bloques.indexOf(id); x >= 0 ? l.bloques.splice(x,1) : l.bloques.push(id);
   gmAutoMedidas(i);
@@ -1503,7 +1528,7 @@ function gmFiltro(i, v){ GM.lineas[i].filtro = v; gmChips(i); }
 function gmChips(i){
   const l = GM.lineas[i], q = (l.filtro||'').toLowerCase().trim(), bs = gmBloques();
   const vis = bs.filter(b => !q || b.nombre.toLowerCase().includes(q) || b.medidas.some(m => m.includes(q)) || l.bloques.includes(b.id));
-  $('gm-ch'+i).innerHTML = vis.map(b => '<button type="button" aria-pressed="'+l.bloques.includes(b.id)+'" title="'+esc(b.medidas.join(', '))+(b.revisar?' · revisar con Carlos':'')+'" onclick="gmBloque('+i+',\''+esc(b.id)+'\')">'+esc(b.nombre)+(b.revisar?'<span class="r">•</span>':'')+'</button>').join('') || '<span class="hint">Ningún bloque coincide con la búsqueda.</span>';
+  $('gm-ch'+i).innerHTML = vis.map(b => '<button type="button" aria-pressed="'+l.bloques.includes(b.id)+'" title="'+esc(b.medidas.join(', '))+(b.revisar?' · revisar con Carlos':'')+'" onclick="gmBloque('+i+',\''+esc(b.id)+'\')">'+(b.video?'▶ ':'')+esc(b.nombre)+(b.revisar?'<span class="r">•</span>':'')+'</button>').join('') || '<span class="hint">Ningún bloque coincide con la búsqueda.</span>';
   const sel = bs.filter(b => l.bloques.includes(b.id));
   $('gm-bs'+i).textContent = sel.length ? sel.length + (sel.length === 1 ? ' bloque elegido: ' : ' bloques elegidos: ') + sel.map(b => b.nombre).join(', ') : 'Elegí uno o más bloques. Pasá el mouse para ver sus medidas.';
 }
@@ -1514,6 +1539,8 @@ function gmMeds(i){
   gmAutoMedidas(i);
   const l = GM.lineas[i], todas = gmMedsDe(l), q = l.quitadas || [], ver = gmChequeaPiezas();
   const falta = gmSinPieza(l);
+  if(gmMixta(l)){ $('gm-md'+i).innerHTML = '<div class="gm-falta">No mezcles bloques de video (pre-roll) con bloques de display en la misma línea: hacé una línea para cada uno.</div>'; return; }
+  if(gmEsVideo(l)){ l.medidas = ['640x480']; $('gm-md'+i).innerHTML = '<div class="gm-inh">▶ Línea de video (pre-roll): se arma en el reproductor de video con la medida 640x480 y lleva la pieza de video del paso 4.</div>'; return; }
   $('gm-md'+i).innerHTML = todas.length ? '<div class="gm-sub">Medidas de estos bloques · tocá una para sacarla de la línea</div><div class="gm-blq gm-meds">'+
     todas.map(m => { const on = !q.includes(m), pz = m === '1x1' ? '' : !ver ? '' : GM.piezas.some(p => p.medida === m) ? '<span class="pz ok">✓ pieza</span>' : '<span class="pz no">sin pieza</span>';
       return '<button type="button" aria-pressed="'+on+'" title="'+(on ? 'Va en la línea. Tocá para sacarla.' : 'Fuera de la línea. Tocá para volver a sumarla.')+'" onclick="gmMed('+i+',\''+esc(m)+'\')">'+esc(m)+(on ? pz : '')+'</button>'; }).join('')+'</div>'+
@@ -1591,7 +1618,8 @@ async function gmArchivos(files){
 function gmQuitarPieza(i){ GM.piezas.splice(i,1); GM.lineas.forEach((l,k) => { if($('gm-md'+k)) gmMeds(k); }); gmPintarPiezas(); gmInvalidar(); }
 function gmPintarPiezas(){
   if(!$('gm-piezas')) return;
-  const pedidas = new Set(GM.lineas.flatMap(l => l.medidas).filter(m => m !== '1x1'));
+  gmPaso4();
+  const pedidas = new Set(GM.lineas.filter(l => !gmEsVideo(l)).flatMap(l => l.medidas).filter(m => m !== '1x1'));
   $('gm-piezas').innerHTML = (GM.piezas.length ? '<div class="gm-pz">'+GM.piezas.map((p,i) => '<div><button type="button" class="x" onclick="gmQuitarPieza('+i+')" aria-label="Quitar">✕</button><img src="'+p.url+'" alt=""><div class="nm" title="'+esc(p.nombre)+'">'+esc(p.nombre)+'</div><div class="md">'+esc(p.medida)+' · '+Math.round(p.peso/1024)+' KB</div>'+
       (pedidas.has(p.medida) ? '<div class="ok">✓ Va en las líneas '+esc(p.medida)+'</div>' : '<div class="no">No coincide con ninguna medida de los bloques elegidos</div>')+'</div>').join('')+'</div>' : '')+
     (() => { const f = [...pedidas].filter(m => !GM.piezas.some(p => p.medida === m)); return f.length && GM.piezas.length ? '<div class="gm-falta">Falta pieza para: '+f.map(esc).join(', ')+'</div>' : ''; })();
@@ -1633,6 +1661,7 @@ function gmChequeo(d){
   d.lineas.forEach((l, i) => {
     const n = 'Línea ' + (i + 1) + ': ';
     if(!l.bloques.length) e.push(n + 'elegí al menos un bloque.');
+    else if(gmMixta(GM.lineas[i])) e.push(n + 'no mezcles bloques de video con bloques de display: hacé una línea para cada uno.');
     else if(!l.medidas.length) e.push(n + (gmMedsDe(GM.lineas[i]).length ? 'sacaste todas las medidas: dejá al menos una.' : 'los bloques elegidos no tienen medidas cargadas en Ad Manager.'));
     const sp = gmSinPieza(l); if(sp.length) e.push(n + 'falta la pieza de ' + sp.join(', ') + '. Subila o sacá esa medida de la línea (tocándola en el paso 3).');
     if(l.costo === 'CPD' && !(l.tarifa > 0)) e.push(n + 'falta la tarifa por día.');
@@ -1640,8 +1669,17 @@ function gmChequeo(d){
     (l.kv||[]).forEach(f => { if(!f.claveId) e.push(n + 'hay una fila de clave-valor sin clave: elegila o quitala.'); else if(!f.valores.length) e.push(n + 'elegí al menos un valor para la clave ' + ((gmClave(f.claveId)||{}).clave||'') + '.'); });
     if(l.costo === 'CPM' && !(l.impresiones > 0)) e.push(n + 'faltan las impresiones.');
   });
-  if(!GM.carpeta && !GM.piezas.length) e.push('Faltan las piezas: subilas en el paso 4.');
-  if(GM.carpeta && !d.carpetaPiezas){ e.push('Falta el link de la carpeta de piezas.'); marcar.push('gm-carp'); }
+  if(gmHayDisplay()){
+    if(!GM.carpeta && !GM.piezas.length) e.push('Faltan las piezas: subilas en el paso 4.');
+    if(GM.carpeta && !d.carpetaPiezas){ e.push('Falta el link de la carpeta de piezas.'); marcar.push('gm-carp'); }
+  }
+  if(d.video){
+    const v = d.video;
+    if(!v.link){ e.push('Falta el link del video.'); marcar.push('gm-vli'); }
+    else if(!/^https:\/\/[^ ]+$/.test(v.link)){ e.push('El link del video tiene que empezar con https://'); marcar.push('gm-vli'); }
+    else if(v.fuente === 'drive' && !/\/file\/d\/|[?&]id=/.test(v.link)){ e.push('Pegá el link del archivo de video en Drive (https://drive.google.com/file/d/…), no el de la carpeta.'); marcar.push('gm-vli'); }
+    if(v.fuente !== 'drive' && !(v.duracion > 0)){ e.push('Indicá la duración del video en segundos.'); marcar.push('gm-vdu'); }
+  }
   document.querySelectorAll('#form-gm .gm-mal').forEach(x => x.classList.remove('gm-mal'));
   marcar.forEach(id => $(id) && $(id).classList.add('gm-mal'));
   return e;
@@ -1653,7 +1691,8 @@ function gmDatos(conArchivos){
     anunciante: nuevo ? $('gm-anun-nuevo').value.trim() : (an.selectedOptions[0] && an.value ? an.selectedOptions[0].textContent : ''),
     anuncianteId: nuevo ? '' : an.value, agencia: $('gm-agencia').value.trim(), campana: $('gm-camp').value.trim(), oc: $('gm-oc').value.trim(),
     presupuesto: gmNum($('gm-pres').value), inicio: $('gm-ini').value, fin: $('gm-fin').value, urlDestino: $('gm-url').value.trim(), carpetaPiezas: GM.carpeta ? $('gm-carp').value.trim() : '',
-    piezas: GM.carpeta ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
+    video: gmHayVideo() ? {fuente: $('gm-vfu').value, link: $('gm-vli').value.trim(), duracion: gmNum($('gm-vdu').value)} : null,
+    piezas: GM.carpeta || !gmHayDisplay() ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
     contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked, inmediata: $('gm-inm').checked, testigosDiarios: $('gm-diar').checked,
     lineas: GM.lineas.map(l => ({bloques: l.bloques.slice(), medidas: l.medidas.slice(), costo: l.costo, tarifa: l.costo === 'HOUSE' ? 0 : gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0,
       kv: (l.kv||[]).map(f => ({claveId: f.claveId, clave: (gmClave(f.claveId)||{}).clave || '', negativo: !!f.negativo, valores: f.valores.slice()}))}))
@@ -1707,7 +1746,7 @@ function gmResultado(j, enviar){
   if(h) $('gm-res').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 function gmLimpiar(){
-  ['gm-camp','gm-agencia','gm-oc','gm-pres','gm-ini','gm-fin','gm-url','gm-carp','gm-cont','gm-anun-nuevo'].forEach(id => $(id).value = '');
+  ['gm-camp','gm-agencia','gm-oc','gm-pres','gm-ini','gm-fin','gm-url','gm-carp','gm-cont','gm-anun-nuevo','gm-vli','gm-vdu'].forEach(id => $(id).value = ''); $('gm-vfu').value = 'drive';
   $('gm-anun').value = ''; $('gm-anun-nuevo').hidden = true; $('gm-anun-hint').innerHTML = ''; $('gm-prueba').checked = false; $('gm-inm').checked = false; $('gm-diar').checked = false; $('gm-ini').readOnly = false; gmPintarMin(); GM.piezas = []; gmModoCarpeta(false); GM.lineas = []; gmAddLinea(); gmInvalidar();
 }
 
