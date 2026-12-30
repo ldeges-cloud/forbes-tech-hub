@@ -1495,7 +1495,7 @@ async function gmCatalogo(){
   gmAnun(); gmPintarLineas();
 }
 function gmAnun(){ $('gm-anun-nuevo').hidden = $('gm-anun').value !== '__nuevo'; if($('gm-anun').value !== '__nuevo') $('gm-anun-hint').innerHTML = ''; else gmParecido(); gmInvalidar(); }
-function gmAddLinea(silencio){ GM.lineas.push({bloques:[], medidas:[], quitadas:[], costo:'CPM', tarifa:'', impresiones:'', filtro:'', kv:[], dispositivos:[]}); if(silencio !== true) gmPintarLineas(); }
+function gmAddLinea(silencio){ GM.lineas.push({bloques:[], medidas:[], quitadas:[], costo:'CPM', tarifa:'', impresiones:'', filtro:'', kv:[], dispositivos:[], dispPorPieza:false}); if(silencio !== true) gmPintarLineas(); }
 function gmDelLinea(i){ GM.lineas.splice(i,1); if(!GM.lineas.length) gmAddLinea(true); gmPintarLineas(); }
 function gmSetL(i, k, v){ GM.lineas[i][k] = v; if(k === 'costo') gmPintarLineas(); else gmTotal(); gmInvalidar(); }
 function gmMed(i, m){ const l = GM.lineas[i]; l.quitadas = l.quitadas || []; const x = l.quitadas.indexOf(m); x >= 0 ? l.quitadas.splice(x,1) : l.quitadas.push(m); gmMeds(i); gmPintarPiezas(); gmInvalidar(); }
@@ -1569,14 +1569,21 @@ function gmPintarLineas(){
 }
 /* --- Dispositivo por línea (pedido de Carlos 29/12, para Take Over): Desktop / Mobile / Tablet. Ninguno marcado = todos --- */
 const GM_DISP = [['desktop','Desktop'], ['mobile','Mobile'], ['tablet','Tablet']];
-function gmDispLbl(l){ const d = (l && l.dispositivos) || []; return d.length && d.length < 3 ? 'Solo ' + GM_DISP.filter(x => d.includes(x[0])).map(x => x[1]).join(' y ') : ''; }
+function gmDispLbl(l){ const d = (l && l.dispositivos) || [], n = GM_DISP.filter(x => d.includes(x[0])).map(x => x[1]);
+  if(l && l.dispPorPieza && d.length) return 'Una pieza por dispositivo: ' + n.join(', ');
+  return d.length && d.length < 3 ? 'Solo ' + n.join(' y ') : ''; }
 function gmDispT(i, k){ const l = GM.lineas[i]; l.dispositivos = l.dispositivos || []; const x = l.dispositivos.indexOf(k); x >= 0 ? l.dispositivos.splice(x,1) : l.dispositivos.push(k); gmDisp(i); gmInvalidar(); }
+function gmDispModo(i, pp){ GM.lineas[i].dispPorPieza = !!pp; gmDisp(i); gmInvalidar(); }
 function gmDisp(i){
   const el = $('gm-dv'+i); if(!el) return;
-  const l = GM.lineas[i], d = l.dispositivos = l.dispositivos || [];
+  const l = GM.lineas[i], d = l.dispositivos = l.dispositivos || [], pp = !!l.dispPorPieza;
+  // 30/12 (foto de Carlos): dos formas de segmentar por dispositivo. «Toda la línea» restringe la línea entera;
+  // «Una pieza por dispositivo» deja una sola línea con segmentación por creatividad (1x1 | Targeting: Desktop, 1x1, 1x1 | Targeting: Mobile).
   el.innerHTML = '<div class="gm-sub">Dispositivo · si no marcás ninguno, sale en todos</div><div class="gm-blq">'+
     GM_DISP.map(x => '<button type="button" aria-pressed="'+d.includes(x[0])+'" onclick="gmDispT('+i+',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'+
-    (d.length && d.length < 3 ? '<div class="hint" style="margin-top:4px">'+esc(gmDispLbl(l))+'. Para un Take Over, armá una línea para desktop y otra para mobile, cada una con sus medidas.</div>' : '');
+    (d.length && !gmEsVideo(l) ? '<div class="seg" style="margin-top:6px"><button type="button" aria-pressed="'+!pp+'" onclick="gmDispModo('+i+',false)">Toda la línea</button><button type="button" aria-pressed="'+pp+'" onclick="gmDispModo('+i+',true)">Una pieza por dispositivo</button></div>' : '')+
+    (d.length && pp && !gmEsVideo(l) ? '<div class="hint" style="margin-top:4px">'+esc(gmDispLbl(l))+'. Es una sola línea y, por cada medida, Ad Manager espera una pieza para cada dispositivo (por ejemplo 1x1 · Desktop y 1x1 · Mobile), como en un Take Over. Al asociar las piezas, Carlos elige el dispositivo de cada una.</div>'
+      : d.length && d.length < 3 ? '<div class="hint" style="margin-top:4px">'+esc(gmDispLbl(l))+'. La línea entera sale solo en ese dispositivo. Si querés una pieza distinta por dispositivo en la misma línea, elegí «Una pieza por dispositivo».</div>' : '');
 }
 /* --- Clave-valor por línea: cada fila es «clave es / no es valor1 o valor2»; entre filas se cumplen todas --- */
 const gmClaves = () => (GM.cat && GM.cat.claves) || [];
@@ -1707,7 +1714,7 @@ function gmDatos(conArchivos){
     piezas: GM.carpeta || !gmHayDisplay() ? [] : GM.piezas.map(p => Object.assign({nombre: p.nombre, tipo: p.tipo, peso: p.peso, medida: p.medida}, conArchivos ? {base64: p.base64} : {})),
     contacto: $('gm-cont').value.trim(), cargadoPor: $('gm-nom').value.trim(), cargadoEmail: $('gm-mail').value.trim(), prueba: GM.rol === 'admin' && $('gm-prueba').checked, inmediata: $('gm-inm').checked, testigosDiarios: $('gm-diar').checked,
     lineas: GM.lineas.map(l => ({bloques: l.bloques.slice(), medidas: l.medidas.slice(), costo: l.costo, tarifa: l.costo === 'HOUSE' ? 0 : gmNum(l.tarifa), impresiones: l.costo === 'CPM' ? gmNum(l.impresiones) : 0,
-      dispositivos: (l.dispositivos||[]).slice(),
+      dispositivos: (l.dispositivos||[]).slice(), dispPorPieza: !!l.dispPorPieza && (l.dispositivos||[]).length > 0,
       kv: (l.kv||[]).map(f => ({claveId: f.claveId, clave: (gmClave(f.claveId)||{}).clave || '', negativo: !!f.negativo, valores: f.valores.slice()}))}))
   };
 }
@@ -1754,7 +1761,7 @@ function gmResultado(j, enviar){
   if((j.errores||[]).length) h += '<div class="gm-er"><b>Hay que corregir:</b>'+L(j.errores)+'</div>';
   if((j.avisos||[]).length) h += '<div class="gm-av"><b>Para tener en cuenta:</b>'+L(j.avisos)+'</div>';
   if((j.inventario||[]).length) h += '<div style="font-size:12px;color:var(--ink-3);margin-top:6px">Inventario disponible en Ad Manager</div><table class="gm-inv">'+j.inventario.map((x,i) => '<tr><td>'+esc(x.posicion + (gmDispLbl(GM.lineas[i]) ? ' · ' + gmDispLbl(GM.lineas[i]) : ''))+'</td><td class="n">'+(x.disponible==null?'—':fmtN(x.disponible))+' disp.</td><td class="n">'+(x.pedido==null?'':fmtN(x.pedido)+' pedidas')+'</td></tr>').join('')+'</table>';
-  if((j.inventario||[]).length && GM.lineas.some(l => gmDispLbl(l))) h += '<div class="hint" style="margin-top:4px">El pronóstico de Ad Manager no separa por dispositivo: en las líneas «Solo Desktop/Mobile» la cifra es la de todos los dispositivos. La segmentación sí queda armada en la línea.</div>';
+  if((j.inventario||[]).length && GM.lineas.some(l => gmDispLbl(l))) h += '<div class="hint" style="margin-top:4px">El pronóstico de Ad Manager no separa por dispositivo: en las líneas con dispositivo la cifra es la de todos los dispositivos. La segmentación sí queda armada en la línea.</div>';
   if(j.calculado && j.calculado.total != null) h += '<div class="hint" style="margin-top:8px">Total calculado: '+gmMoney(j.calculado.total)+'</div>';
   $('gm-res').hidden = !h; $('gm-res-b').innerHTML = h || '';
   if(h) $('gm-res').scrollIntoView({behavior:'smooth', block:'nearest'});
